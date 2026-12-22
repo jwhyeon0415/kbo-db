@@ -10,64 +10,165 @@
 <body>
 <main>
   <nav aria-label="화면"><a href="/" aria-current="page">운영 현황</a><a href="/pipeline">개선 기록</a><a href="/analysis">분석</a><a href="/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
-  <h1>매일 실행 파이프라인의 운영 기록</h1>
-  <p>야구단에서 데이터를 맡았다고 가정하고, 지난 MLB 경기를 가상 일정으로 하루씩 다시 흘려보낸 기록입니다. 실제 구단의 데이터나 운영이 아닙니다. 업체 A는 실제 공개 투구 데이터, 업체 B는 직접 만든 합성 데이터입니다.</p>
-  <h2>2026 시즌 전체를 사람 개입 없이 실행한 결과</h2>
-  <div class="tiles" id="season" aria-live="polite"></div>
-  <p id="season-note"></p>
-  <h2>14일 시연: 날짜별 단계</h2>
-  <p>숫자는 그 단계를 실행한 횟수입니다. 2번 이상 실행한 칸에 색을 넣었습니다. –는 할 일이 없어 건너뛴 단계입니다(업체 B 구장에 경기가 없던 날, 시즌 마지막 날의 다음 상대 리포트). 14일 모두 끝까지 처리됐습니다.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="날짜별 단계 표"><table class="steps" id="steps"></table></div>
-  <h2>품질 지표</h2>
-  <p>매일 적재한 데이터를 직전 날짜들로 계산한 평소 범위와 비교합니다.</p>
-  <div class="charts" id="quality"></div>
-  <details><summary>표로 보기</summary><div class="scroll"><table id="quality-table"></table></div></details>
-  <h2>장애 기록</h2>
-  <p>미리 정한 날에 일부러 일으킨 7가지입니다. 시각은 가상 일정의 한국 시간입니다.</p>
-  <ul class="log" id="incidents"></ul>
-  <h2>적재한 행 수</h2>
-  <div class="scroll"><table id="tables"></table></div>
+  <h1>데이터 운영 현황</h1>
+  <p id="lede">매일 경기 데이터를 받아 적재하고, 검사하고, 다음 상대 리포트까지 만드는 파이프라인의 실행 기록입니다.</p>
+  <p class="note">야구단에서 데이터를 맡았다고 가정하고, 지난 MLB 경기를 가상 일정으로 하루씩 다시 흘려보낸 기록입니다. 실제 구단의 데이터나 운영이 아닙니다. 업체 A는 실제 공개 투구 데이터, 업체 B는 직접 만든 합성 데이터입니다.</p>
+
+  <div class="board" id="board" tabindex="0" role="region" aria-label="14일 시연의 날짜별 단계 실행 횟수"></div>
+  <p class="keys"><span><b>1</b>한 번에 끝남</span><span><b class="many">7</b>다시 실행한 단계의 총 실행 횟수</span><span><b>–</b>할 일이 없어 건너뜀</span><span><b><i></i></b>일부러 일으킨 장애가 있던 날</span><span>날짜를 누르면 아래에 그날의 기록이 나옵니다.</span></p>
+
+  <section aria-labelledby="day-title">
+    <div class="day-head">
+      <h2 id="day-title" aria-live="polite">고른 날</h2><span class="state" id="day-state" hidden></span>
+      <div class="move"><button type="button" id="prev" disabled>이전 날</button><button type="button" id="next" disabled>다음 날</button></div>
+    </div>
+    <div class="pair day">
+      <div id="day-flow"></div>
+      <div id="day-log"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>품질 지표</h2>
+    <p>그날 값이 직전 날짜들로 계산한 평소 범위 안에 있는지 매일 검사합니다. 다시 처리한 날은 고친 뒤의 값입니다. 세로선은 위에서 고른 날이고, 그래프를 눌러 날짜를 바꿀 수도 있습니다.</p>
+    <div class="legend" id="quality-legend"></div>
+    <div class="charts" id="quality"></div>
+    <details><summary>표로 보기</summary><div class="scroll"><table id="quality-table"></table></div></details>
+  </section>
+
+  <section>
+    <h2>장애 기록 전체</h2>
+    <p>14일 동안 미리 정한 날에 일부러 일으킨 장애입니다. 시각은 가상 일정의 시애틀 현지 시각입니다.</p>
+    <div class="scroll"><table id="incidents"></table></div>
+  </section>
+
+  <div class="pair">
+    <section>
+      <h2>2026 시즌 전체를 실행한 결과</h2>
+      <p>같은 파이프라인으로 시즌 전체를 사람 개입 없이 이어서 처리했습니다.</p>
+      <dl class="facts totals" id="season"></dl>
+    </section>
+    <section>
+      <h2>적재한 행 수</h2>
+      <div class="scroll"><table id="tables"></table></div>
+    </section>
+  </div>
 </main>
 <script src="/charts.js"></script>
 <script>
-const STEPS = { collect_a: "A 수집", load_a: "A 적재", check_a: "A 검사", collect_b: "B 수집", load_b: "B 적재", check_b: "B 검사", link_b: "A·B 연결", summarize: "요약", report: "리포트" };
+// 리포트는 업체 B를 기다리지 않으므로 두 갈래로 나눠 보여 준다
+const LANES = [
+  ["업체 A", { collect_a: "수집", load_a: "적재", check_a: "검사", summarize: "요약", report: "리포트" }],
+  ["업체 B", { collect_b: "수집", load_b: "적재", check_b: "검사", link_b: "A와 연결" }],
+];
+const METRICS = { pitches_per_game: ["경기당 투구 수", 0, "개"], fastball_speed: ["포심 구속 중앙값", 1, "mph"] };
+const WORDS = { load_a: "업체 A 적재", check_b: "업체 B 검사", at_bat_gap_rate: "타석 안에서 투구 번호가 빠진 비율", pitches_per_game: "경기당 투구 수" };
+const plain = (t) => t.replace(/[a-z]+(_[a-z]+)+/g, (w) => WORDS[w] ?? w);
 const day = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
-const clock = (t) => new Intl.DateTimeFormat("ko", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(t.replace(" ", "T")));
+const long = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+const time = (t) => new Date(t.replace(" ", "T"));
+const clock = (t) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(time(t)).map((q) => [q.type, q.value]));
+  return [`${p.month}/${p.day}`, `${p.hour}:${p.minute}`];
+};
 const n = (v) => v.toLocaleString();
-const failed = (id) => () => { $(id).textContent = "불러오지 못했습니다."; };
+const sorry = "불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.";
+const failed = (id) => () => { $(id).textContent = sorry; };
+const facts = (pairs) => pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]);
+const took = (r) => { const h = Math.round((time(r.resolved_at) - time(r.detected_at)) / 36e5); return h ? `${h}시간` : "바로"; };
+
+Promise.all([get("/ops/steps"), get("/ops/quality"), get("/ops/incidents")]).then(([steps, quality, incidents]) => {
+  const days = [...new Set(steps.map((r) => r.game_date))];
+  const at = (d, s) => steps.find((r) => r.game_date === d && r.step === s);
+  const on = (d) => incidents.filter((r) => r.game_date === d);
+  const count = (r) => (r.status === "skipped" ? "–" : r.attempts > 1 ? el("span", { class: "many" }, String(r.attempts)) : String(r.attempts));
+
+  // 전광판: 이닝처럼 날짜가 옆으로 간다
+  const buttons = days.map((d) => el("button", { type: "button", "aria-pressed": "false", "aria-label": `${long(d)}${on(d).length ? ", 장애 있음" : ""}` }, day(d)));
+  const row = (name, cell, cls = "") => el("tr", { class: cls }, el("th", { scope: "row" }, name), ...days.map((d) => el("td", {}, cell(d))));
+  const table = el("table", {},
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "경기일"), ...buttons.map((b) => el("th", { scope: "col" }, b)))),
+    el("tbody", {}, row("장애", (d) => (on(d).length ? el("span", { class: "alarm", role: "img", "aria-label": on(d)[0].title }) : ""))),
+    ...LANES.map(([lane, names]) => el("tbody", {}, el("tr", {}, el("th", { scope: "rowgroup" }, lane), ...days.map(() => el("td"))),
+      ...Object.entries(names).map(([s, name]) => row(name, (d) => count(at(d, s)))))),
+    el("tbody", {}, row("마지막 처리", (d) => { const [a, b] = clock(at(d, "report").finished_at); return el("span", {}, a, el("br"), b); }, "when")));
+  $("board").replaceChildren(table);
+
+  const charts = Object.entries(METRICS).map(([m, [title, digits, unit]]) => {
+    const r = quality.filter((q) => q.metric === m);
+    return lineChart({ title: `${title}(${unit})`, xs: r.map((q) => day(q.game_date)), xLabel: (x) => x, format: (v) => v.toFixed(digits),
+      band: { name: "평소 범위", low: r.map((q) => q.low), high: r.map((q) => q.high) }, onPick: (i) => choose(i),
+      series: [{ name: "그날 값", color: "var(--s1)", values: r.map((q) => q.value), mark: "both" }] });
+  });
+  $("quality").replaceChildren(...charts);
+  $("quality-legend").replaceChildren(el("span", {}, el("i", { class: "swatch", style: "background:var(--s1);border-radius:50%" }), "그날 값"), el("span", {}, el("i", { class: "swatch", style: "background:color-mix(in srgb, var(--s1) 22%, var(--surface))" }), "평소 범위"));
+  fill($("quality-table"), [["지표", (r) => METRICS[r.metric][0], "l"], ["경기일", (r) => day(r.game_date)], ["값", (r) => fixed(r.value, 1)], ["평소 범위", (r) => `${fixed(r.low, 1)}~${fixed(r.high, 1)}`], ["판정", (r) => (r.ok ? "정상" : "벗어남")]], quality);
+
+  function quiet(d) {
+    const all = steps.filter((r) => r.game_date === d), out = [];
+    if (all.every((r) => r.attempts === 1)) out.push("장애가 없었고, 실행한 단계는 모두 한 번에 끝났습니다.");
+    if (at(d, "collect_b").status === "skipped") out.push("업체 B 장비가 있는 구장에 경기가 없어 업체 B 단계는 건너뛰었습니다.");
+    if (at(d, "report").status === "skipped") out.push("시즌 마지막 날이라 다음 상대가 없어 리포트는 만들지 않았습니다.");
+    return out.map((t) => el("p", {}, t));
+  }
+
+  let now = -1;
+  function choose(i, save = true) {
+    now = i;
+    const d = days[i], found = on(d);
+    buttons.forEach((b, k) => { b.setAttribute("aria-pressed", String(k === i)); b.tabIndex = k === i ? 0 : -1; });
+    for (const tr of table.rows) [...tr.querySelectorAll("td")].forEach((td, k) => td.classList.toggle("on", k === i));
+    const cell = buttons[i].parentElement, box = $("board"), left = cell.offsetLeft - table.rows[0].cells[0].offsetWidth - 14;
+    if (left < box.scrollLeft) box.scrollLeft = left;
+    else if (cell.offsetLeft + cell.offsetWidth + 14 > box.scrollLeft + box.clientWidth) box.scrollLeft = cell.offsetLeft + cell.offsetWidth + 14 - box.clientWidth;
+    $("prev").disabled = i === 0; $("next").disabled = i === days.length - 1;
+    $("day-title").textContent = `${long(d)} 경기`;
+    $("day-state").hidden = false;
+    $("day-state").textContent = found.length ? `장애 해결: ${found.map((r) => r.title).join(", ")}` : "정상";
+    $("day-state").classList.toggle("had", found.length > 0);
+    $("day-flow").replaceChildren(el("h3", {}, "처리 흐름"),
+      ...LANES.map(([lane, names]) => el("div", { class: "lane" }, el("span", {}, lane), el("ol", {}, ...Object.entries(names).map(([s, name]) => {
+        const r = at(d, s), none = r.status === "skipped";
+        return el("li", { class: none ? "none" : r.attempts > 1 ? "many" : "" }, name, el("small", {}, none ? "건너뜀" : `${r.attempts}번 실행`));
+      })))),
+      el("p", { class: "hint" }, "업체 B는 업체 A 적재가 끝난 뒤 적재합니다. 리포트는 업체 B를 기다리지 않습니다."),
+      el("dl", { class: "facts" }, ...facts([["마지막 처리", `${clock(at(d, "report").finished_at).join(" ")} (시애틀 시각)`],
+        ...Object.entries(METRICS).map(([m, [title, digits, unit]]) => { const q = quality.find((r) => r.metric === m && r.game_date === d); return [title, `${fixed(q.value, digits)}${unit}, 평소 ${fixed(q.low, digits)}~${fixed(q.high, digits)}`]; })])));
+    $("day-log").replaceChildren(...(found.length ? found.flatMap((r) => [el("h3", {}, r.title),
+      el("dl", { class: "facts" }, ...facts([["내용", plain(r.detail)], ["감지", `${clock(r.detected_at).join(" ")}, ${plain(r.detected_by)}`], ["영향", r.impact], ["조치", r.action], ["해결", `${clock(r.resolved_at).join(" ")} (감지하고 ${took(r)}${took(r) === "바로" ? "" : " 뒤"})`], ["재발 방지", r.prevention]]))])
+      : [el("h3", {}, "그날의 기록"), ...quiet(d)]));
+    charts.forEach((c) => c.pick(i));
+    if (save) history.replaceState(null, "", `?day=${d}`);
+  }
+  buttons.forEach((b, i) => {
+    b.addEventListener("click", () => choose(i));
+    b.addEventListener("keydown", (e) => {
+      const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: days.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      if (days[to]) { choose(to); buttons[to].focus({ preventScroll: true }); }
+    });
+  });
+  table.addEventListener("click", (e) => { const td = e.target.closest("td"); if (td) choose(td.cellIndex - 1); });
+  $("prev").addEventListener("click", () => choose(now - 1));
+  $("next").addEventListener("click", () => choose(now + 1));
+
+  fill($("incidents"), [["경기일", (r) => { const a = el("a", { href: `?day=${r.game_date}` }, day(r.game_date)); a.addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); choose(days.indexOf(r.game_date)); $("board").scrollIntoView(); buttons[now].focus({ preventScroll: true }); }); return a; }, "l"],
+    ["장애", (r) => r.title, "l"], ["감지한 방법", (r) => plain(r.detected_by), "l long"], ["감지", (r) => clock(r.detected_at).join(" ")], ["해결", (r) => clock(r.resolved_at).join(" ")], ["해결까지", (r) => took(r)]], incidents);
+
+  // 주소에 날짜가 없으면 가장 최근에 장애가 있던 날부터 보여 준다
+  const asked = days.indexOf(new URLSearchParams(location.search).get("day"));
+  choose(asked >= 0 ? asked : days.indexOf(incidents.at(-1).game_date), false);
+}).catch((e) => { console.error(e); for (const id of ["board", "day-log", "quality", "incidents"]) failed(id)(); });
 
 get("/ops/summary").then(({ season: s }) => {
-  const tiles = [[`${s.days}일`, "빠짐없이 처리한 날짜"], [n(s.pitches), "적재한 투구"], [`${s.detected} / ${s.faults}`, "기록된 장애 / 일으킨 장애"],
-    [`${fixed(s.seconds_per_day, 1)}초`, "하루 처리 시간(중앙값)"], [`${fixed(100 * s.b_correct / s.b_linked, 1)}%`, "두 업체 투구 연결 정확도 (합성)"], [`${fixed(s.restore_seconds, 1)}초`, "백업 복구 시간"]];
-  $("season").replaceChildren(...tiles.map(([v, t]) => el("div", { class: "tile" }, el("b", {}, v), el("span", {}, t))));
-  $("season-note").textContent = `${s.same_as_original ? "하루씩 쌓은 결과가 한 번에 적재한 DB와 행 수, 내용 해시까지 같습니다. " : ""}계획에 없던 경보는 ${s.false_alarms}건입니다. 업체 B 선수 ${s.players}명 가운데 ${s.players_linked}명은 자동으로 이었고, 확실하지 않은 ${s.players - s.players_linked}명은 사람의 확인을 기다립니다.`;
+  $("lede").textContent += ` 2026 시즌 ${s.days}일을 사람 개입 없이 빠짐없이 처리했고, 일부러 일으킨 장애 ${s.faults}건${s.detected === s.faults ? "을 모두" : ` 가운데 ${s.detected}건을`} 감지했습니다.`;
+  $("season").replaceChildren(...facts([
+    ["처리한 날짜", `${s.days}일`], ["적재한 투구", `${n(s.pitches)}개`], ["감지한 장애", `${s.faults}건 가운데 ${s.detected}건, 계획에 없던 경보 ${s.false_alarms}건`],
+    ["하루 처리 시간", `${fixed(s.seconds_per_day, 1)}초 (중앙값)`], ["백업 복구", `${fixed(s.restore_seconds, 1)}초`],
+    ...(s.same_as_original ? [["한 번에 적재한 DB와 비교", "행 수와 내용 해시가 같음"]] : []),
+    ["업체 B 투구 연결 정확도", `${fixed(100 * s.b_correct / s.b_linked, 1)}% (합성 데이터)`], ["업체 B 선수", `${s.players}명 가운데 ${s.players_linked}명 자동 연결, ${s.players - s.players_linked}명은 확인 대기`]]));
 }).catch(failed("season"));
-
-get("/ops/steps").then((rows) => {
-  const days = [...new Set(rows.map((r) => r.game_date))];
-  const at = (d, s) => rows.find((r) => r.game_date === d && r.step === s);
-  $("steps").replaceChildren(
-    el("tr", {}, el("th", { scope: "col", class: "l" }, "경기일"), ...Object.values(STEPS).map((t) => el("th", { scope: "col" }, t)), el("th", { scope: "col" }, "끝난 시각")),
-    ...days.map((d) => el("tr", {}, el("th", { scope: "row", class: "l" }, day(d)),
-      ...Object.keys(STEPS).map((s) => { const r = at(d, s); return el("td", r.attempts > 1 ? { class: "again" } : {}, r.status === "success" ? String(r.attempts) : r.status === "skipped" ? "–" : "실패"); }),
-      el("td", {}, clock(at(d, "report").finished_at)))));
-}).catch(failed("steps"));
-
-get("/ops/quality").then((rows) => {
-  const NAMES = { pitches_per_game: ["경기당 투구 수", 0], fastball_speed: ["포심 구속 중앙값(mph)", 1] };
-  $("quality").replaceChildren(...Object.entries(NAMES).map(([m, [title, digits]]) => {
-    const r = rows.filter((q) => q.metric === m);
-    return lineChart({ title, xs: r.map((q) => day(q.game_date)), xLabel: (x) => x, format: (v) => v.toFixed(digits),
-      series: [{ name: "그날 값", color: "var(--s1)", values: r.map((q) => q.value), mark: "both" },
-        { name: "평소 범위 위", color: "var(--sub)", values: r.map((q) => q.high), mark: "line", dash: "4 4" }, { name: "평소 범위 아래", color: "var(--sub)", values: r.map((q) => q.low), mark: "line", dash: "4 4" }] });
-  }));
-  fill($("quality-table"), [["지표", (r) => NAMES[r.metric][0], "l"], ["경기일", (r) => day(r.game_date)], ["값", (r) => fixed(r.value, 1)], ["평소 범위", (r) => `${fixed(r.low, 1)}–${fixed(r.high, 1)}`], ["판정", (r) => (r.ok ? "정상" : "벗어남")]], rows);
-}).catch(failed("quality"));
-
-get("/ops/incidents").then((rows) => $("incidents").replaceChildren(...rows.map((r) => {
-  const items = [["감지", `${clock(r.detected_at)} · ${r.detected_by}`], ["내용", r.detail], ["영향", r.impact], ["조치", r.action], ["해결", clock(r.resolved_at)], ["재발 방지", r.prevention]];
-  return el("li", {}, el("h3", {}, `${day(r.game_date)} ${r.title}`), el("dl", {}, ...items.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
-}))).catch(failed("incidents"));
 
 get("/health").then((h) => fill($("tables"), [["표", (r) => r[0], "l"], ["행 수", (r) => n(r[1])]], Object.entries(h.tables))).catch(failed("tables"));
 </script>

@@ -13,20 +13,22 @@
   <h1>투구 데이터와 팀 기록 분석</h1>
   <p>MLB 투구는 리그 전체, KBO는 팀·시즌 단위로 집계했습니다. 선수별 기록은 공개하지 않습니다.</p>
   <div class="filters"><label>MLB 시즌 <select id="season"><option>2026</option><option>2025</option><option>2024</option></select></label></div>
+  <div class="pair">
   <section>
     <h2>구종마다 공이 들어오는 위치</h2>
     <p>포수가 보는 방향입니다. 색이 진할수록 그 칸으로 들어온 비율이 높습니다. 네모는 스트라이크존의 평균적인 크기로, 실제 존의 위아래는 타자마다 다릅니다.</p>
     <div class="filters"><label>구종 <select id="pitch"></select></label></div>
-    <div class="charts single" id="where"></div>
+    <div class="charts" id="where"></div>
     <details><summary>표로 보기</summary><div class="scroll"><table id="where-table"></table></div></details>
   </section>
   <section>
     <h2>구종별 구속과 움직임</h2>
     <p>움직임은 회전이 없는 공과 비교해 얼마나 벗어났는지입니다. 가로는 포수가 보는 방향이라 오른손과 왼손이 반대로 나타납니다.</p>
     <div class="filters"><label>던지는 손 <select id="hand"><option value="R">오른손</option><option value="L">왼손</option></select></label></div>
-    <div class="charts single" id="move"></div>
-    <div class="scroll"><table id="move-table"></table></div>
+    <div class="charts" id="move"></div>
+    <details><summary>표로 보기</summary><div class="scroll"><table id="move-table"></table></div></details>
   </section>
+  </div>
   <section>
     <h2>볼카운트별 구종 선택</h2>
     <p>카운트마다 어떤 종류의 공을 던졌는지입니다. 카운트는 볼-스트라이크 순서입니다.</p>

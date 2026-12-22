@@ -2,12 +2,15 @@
 
 import importlib.util
 import json
+import re
 import sqlite3
+from itertools import pairwise
 
 import pytest
 from fastapi.testclient import TestClient
 
 from kbo_db.config import ROOT
+from kbo_db.daily.steps import STEPS
 from kbo_db.experiments import EXPERIMENTS, compare
 from kbo_db.experiments_report import NOTES, markdown
 from kbo_db.export_public import EXPORTS, REPORT_TABLES, export
@@ -78,6 +81,24 @@ def test_operation_record_matches_the_reports(client):
     }
     assert len(client.get("/ops/incidents").json()) == summary["demo"]["detected"]
     assert all(q["ok"] == (q["low"] <= q["value"] <= q["high"]) for q in client.get("/ops/quality").json())
+
+
+def test_dashboard_shows_every_step_in_its_real_order(client):
+    """첫 화면의 두 갈래(업체 A, 업체 B)에 모든 단계가 있고, 앞에 놓인 단계가 실제로 먼저 끝나야 하는 단계다."""
+    page = client.get("/").text
+    lanes = re.findall(r'\["업체 [AB]", \{(.+?)\}\]', page)
+    shown = [re.findall(r"(\w+): \"", lane) for lane in lanes]
+    needs = {s.name: s.needs for s in STEPS}
+    assert len(shown) == 2 and sorted(shown[0] + shown[1]) == sorted(needs)
+    for lane in shown:
+        assert all(before in needs[after] for before, after in pairwise(lane))
+    steps = client.get("/ops/steps").json()
+    assert {s["step"] for s in steps} == set(needs)
+    days = {s["game_date"] for s in steps}
+    assert {i["game_date"] for i in client.get("/ops/incidents").json()} <= days
+    # 고른 날마다 두 지표를 보여 주므로 빠진 날이 없어야 한다
+    quality = {(q["game_date"], q["metric"]) for q in client.get("/ops/quality").json()}
+    assert quality == {(d, m) for d in days for m in ("pitches_per_game", "fastball_speed")}
 
 
 def test_experiments(client):

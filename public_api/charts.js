@@ -28,16 +28,20 @@ function ticks(lo, hi) {
 }
 
 // series: [{name, color, values, mark: "line" | "dot" | "both"}], values는 xs와 같은 길이이고 null은 건너뛴다
-function lineChart({ title, xs, xLabel, series, format, invert = false, min, max, at: marks }) {
+// band: {name, low, high}는 선 뒤에 까는 범위. onPick을 주면 누르거나 Enter로 고를 수 있고, 돌려준 상자의 pick(i)로 고른 자리를 표시한다
+function lineChart({ title, xs, xLabel, series, format, invert = false, min, max, at: marks, band, onPick }) {
   const W = 440, H = 200, L = 46, R = 14, T = 12, B = 26;
-  const known = series.flatMap((s) => s.values).filter((v) => v !== null);
+  const known = [...series.flatMap((s) => s.values), ...(band ? [...band.low, ...band.high] : [])].filter((v) => v !== null);
   let lo = min ?? Math.min(...known), hi = max ?? Math.max(...known);
   const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
   if (min === undefined) lo -= pad;
   if (max === undefined) hi += pad;
   const x = (i) => L + (xs.length === 1 ? 0.5 : i / (xs.length - 1)) * (W - L - R);
   const y = (v) => { const p = (v - lo) / (hi - lo); return T + (invert ? p : 1 - p) * (H - T - B); };
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `${title}. 좌우 화살표로 값을 볼 수 있고, 아래 표에도 같은 값이 있습니다.` });
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `${title}. 좌우 화살표로 값을 볼 수 있고, ${onPick ? "Enter로 그날을 고를 수 있습니다. " : ""}아래 표에도 같은 값이 있습니다.` });
+  if (band) svg.append(el("path", { class: "band", d: `M${band.high.map((v, i) => `${x(i)},${y(v)}`).join("L")}L${band.low.map((v, i) => `${x(i)},${y(v)}`).reverse().join("L")}Z` }));
+  const picked = el("line", { class: "picked", y1: T, y2: H - B, visibility: "hidden" });
+  svg.append(picked);
   for (const v of marks ?? ticks(lo, hi)) {
     svg.append(el("line", { class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v) }), el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, format(v)));
   }
@@ -65,7 +69,7 @@ function lineChart({ title, xs, xLabel, series, format, invert = false, min, max
     tip.replaceChildren(el("div", {}, xLabel(xs[at])), ...series.map((s) => {
       const b = el("b", {}, s.values[at] === null ? "-" : format(s.values[at]));
       return el("div", {}, b, ` ${s.name}`);
-    }));
+    }), ...(band ? [el("div", {}, `${band.name} ${format(band.low[at])}~${format(band.high[at])}`)] : []));
     tip.hidden = false;
     const r = svg.getBoundingClientRect(), p = box.getBoundingClientRect();
     const left = r.left - p.left + (x(at) / W) * r.width;
@@ -83,7 +87,13 @@ function lineChart({ title, xs, xLabel, series, format, invert = false, min, max
   svg.addEventListener("keydown", (e) => {
     const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (move) { e.preventDefault(); show(at + move); }
+    if (e.key === "Enter" && onPick && at >= 0) onPick(at);
   });
+  if (onPick) {
+    svg.style.cursor = "pointer";
+    svg.addEventListener("click", () => { if (at >= 0) onPick(at); });
+  }
+  box.pick = (i) => { picked.setAttribute("x1", x(i)); picked.setAttribute("x2", x(i)); picked.setAttribute("visibility", "visible"); };
   return box;
 }
 
