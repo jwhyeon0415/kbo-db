@@ -1,0 +1,11 @@
+{
+  "commit": "985d7c801fdcef4ddd0f8c57dc37bfb4f0ebfa50",
+  "files": {
+    "app.py": "4f683f014e63395cc39ae8c10c5d7dd0098240e462174c69a0f75bf3b82b5ae6",
+    "charts.js": "6cd5b717bd8b8b3ea628e5cf7559ad559afe017406854bfce71aae9a5d282dc2",
+    "index.html": "058485ae61894e9001e2f02a3b0b9c68f0000c9aa7f08ddd12a235b2032ffab0",
+    "public.sqlite": "dcb6117d8416c2a022286740967838676b4f780652af525c73656fead788b61e",
+    "site.css": "bf93b524010e96879400517ca4f4e2451fe30aa0a9a166d49ed16233a868fd3b",
+    "viz2022.html": "38a61e5a7cb7418ef0533dcb118bc1ce968945b6f2483f705ea62c4be60c4289"
+  }
+}
