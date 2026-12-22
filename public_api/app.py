@@ -57,11 +57,11 @@ def found(rows: list[dict]) -> list[dict]:
 
 # 서비스 화면의 제목. 본문은 {이름}.html, 메뉴와 하단은 layout.html에 있다
 TITLES = {
-    "index": "덕아웃 노트",
-    "matchup": "경기 준비 (가상 데이터) - 덕아웃 노트",
-    "ops": "데이터 운영 - 덕아웃 노트",
-    "analysis": "분석 - 덕아웃 노트",
-    "about": "프로젝트 소개 - 덕아웃 노트",
+    "index": "덕트릭스 DUGTRIX",
+    "matchup": "경기 준비 (가상 데이터) - 덕트릭스",
+    "ops": "데이터 운영 - 덕트릭스",
+    "analysis": "분석 - 덕트릭스",
+    "about": "프로젝트 소개 - 덕트릭스",
 }
 
 
@@ -87,11 +87,11 @@ def dev(page: Literal["matchup", "pipeline", "analysis", "viz2022"]) -> FileResp
     return FileResponse(HERE / f"dev-{page}.html")
 
 
-TYPES = {"css": "text/css", "js": "text/javascript", "woff2": "font/woff2"}
+TYPES = {"css": "text/css", "js": "text/javascript"}
 
 
 @app.get("/{name}.{kind}", include_in_schema=False)
-def asset(name: Literal["site", "charts", "app", "display"], kind: Literal["css", "js", "woff2"]) -> FileResponse:
+def asset(name: Literal["site", "charts", "app"], kind: Literal["css", "js"]) -> FileResponse:
     path = HERE / f"{name}.{kind}"
     if not path.exists():
         raise HTTPException(404, "없는 파일입니다")

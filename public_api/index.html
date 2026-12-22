@@ -1,59 +1,57 @@
-<section class="hero">
-  <div class="wrap">
-    <div class="pitch-line">
-      <h1>상대 선발의 공이 어디로 오는지 경기 전에 봅니다</h1>
-      <p>다음 상대의 선발 투수와 두 팀 불펜 상태를 경기 날 아침에 한 화면으로 확인하세요.</p>
-      <p class="acts"><a class="go" href="/matchup" id="open">경기 준비 열기</a><a class="plain" href="/about">어떻게 만들었는지 보기</a></p>
+<section class="wrap intro">
+  <h1>상대 선발·불펜 경기 전 브리핑</h1>
+  <p>선발 구종과 위치, 두 팀 불펜 최근 7일. 경기 당일 아침 기준</p>
+</section>
+
+<section class="wrap today" aria-label="경기 준비 요약">
+  <div class="today-head">
+    <div class="pick" id="games" role="group" aria-label="경기"></div>
+    <p><b class="virtual">가상 데이터</b><span>실제 선수·경기 아님</span></p>
+    <a class="go" href="/matchup" id="open">경기 준비 열기</a>
+  </div>
+  <div class="today-grid">
+    <div>
+      <p class="role">상대 선발</p>
+      <h2 id="starter" aria-live="polite">불러오는 중</h2>
+      <p class="about-starter" id="starter-about"></p>
+      <ul class="notes" id="notes"></ul>
     </div>
-    <div class="live" aria-labelledby="live-title">
-      <div class="live-head"><div class="pick" id="games" role="group" aria-label="경기"></div><b class="virtual">가상 데이터</b></div>
-      <p id="live-title" class="live-title" aria-live="polite">상대 선발</p>
-      <div id="zone" class="zone-box"></div>
-      <div class="live-foot"><div class="pick" id="stands" role="group" aria-label="타석"></div><div class="pick" id="pitches" role="group" aria-label="구종"></div></div>
+    <div>
+      <p class="role" id="zone-title" aria-live="polite">공이 들어온 위치</p>
+      <div class="zone-box" id="zone"></div>
+      <div class="picks"><div class="pick" id="stands" role="group" aria-label="타석"></div><div class="pick wrapped" id="pitches" role="group" aria-label="구종"></div></div>
+    </div>
+    <div>
+      <div class="pen-head"><p class="role">불펜 투구 수 상위</p><div class="pick" id="teams" role="group" aria-label="팀"></div></div>
+      <div class="short" id="pen"></div>
+      <p class="fine">7일 전부터 어제까지 투구 수, 오른쪽은 3일 합</p>
+      <a class="link" href="/matchup#pen" id="open-pen">두 팀 불펜 모두 보기</a>
     </div>
   </div>
 </section>
 
-<section class="band wrap split">
-  <div>
-    <h2>누가 많이 던졌는지 바로 보입니다</h2>
-    <p>최근 7일 투구 수와 연투를 계산해 많이 던진 투수부터 보여 줍니다. 상태마다 이유를 함께 적어 판단은 코치가 합니다.</p>
-    <p><a class="link" href="/matchup#pen" id="open-pen">두 팀 불펜 모두 보기</a></p>
-  </div>
-  <div class="sheet"><p class="sheet-title" id="pen-title">우리 팀 불펜</p><div id="pen"></div></div>
-</section>
-
-<section class="ops">
-  <div class="wrap">
-    <h2 id="ops-title">숫자가 매일 제때, 맞게 들어옵니다</h2>
-    <p id="ops-about">받은 파일을 적재하고 검사해 리포트까지 만듭니다. 문제가 생기면 찾아서 그 단계부터 다시 실행합니다.</p>
-    <div class="innings" id="innings" role="region" tabindex="0" aria-label="14일 동안의 처리 기록"></div>
-    <p class="fine">지난 MLB 경기를 가상 일정으로 다시 흘려보내고 장애를 일부러 일으킨 기록입니다. 노란 칸은 다시 실행한 단계의 총 실행 횟수이고, 날짜를 누르면 그날의 기록이 열립니다.</p>
-    <p><a class="link" href="/ops">데이터 운영 보기</a></p>
-  </div>
-</section>
-
-<section class="band wrap">
-  <h2>구종마다 노리는 곳이 다릅니다</h2>
-  <p>2026년 MLB 정규시즌 전체 투구가 들어온 위치입니다. 색이 뚜렷할수록 많이 들어온 곳입니다.</p>
-  <div class="four" id="league"></div>
-  <p><a class="link" href="/analysis">분석 보기</a></p>
+<section class="wrap" aria-label="화면 안내">
+  <ul class="rows">
+    <li><h2><a href="/matchup">경기 준비</a></h2><p>선발 구종·위치, 볼카운트별 구종, 두 팀 불펜 최근 7일</p><p id="row-matchup"></p></li>
+    <li><h2><a href="/ops">데이터 운영</a></h2><p>일별 적재·검사 기록, 장애별 원인과 조치</p><p id="row-ops"></p></li>
+    <li><h2><a href="/analysis">분석</a></h2><p>MLB 투구 위치·움직임, KBO 구단 시즌별 순위와 기록</p><p id="row-analysis"></p></li>
+  </ul>
 </section>
 
 <script src="/charts.js"></script>
 <script src="/app.js"></script>
 <script>
-const at = { game: "1", stand: "R", pitch: "FF" };
-let starter;
+const at = { game: "1", stand: "R", pitch: "FF", team: "ours" };
+let starter, pens;
 
 const drawZone = latest(async () => {
-  const rows = await get(`/matchup/locations?game=${at.game}&stand=${at.stand}&pitch_type=${at.pitch}`);
+  const { game, stand, pitch } = at, rows = await get(`/matchup/locations?game=${game}&stand=${stand}&pitch_type=${pitch}`);
   return () => {
-    const r = starter.arsenal.find((q) => q.stand === at.stand && q.pitch_type === at.pitch);
-    $("live-title").replaceChildren(el("b", {}, `${starter.starter}, ${HAND[starter.throws]}`), ` ${SIDE[at.stand]}에게 던진 ${PITCH[at.pitch]} ${r.pitches}구, 평균 ${fixed(r.avg_kmh, 1)}km/h`);
-    $("zone").replaceChildren(zone(`${SIDE[at.stand]}에게 던진 ${PITCH[at.pitch]}`, rows));
+    const r = starter.arsenal.find((q) => q.stand === stand && q.pitch_type === pitch);
+    $("zone-title").textContent = `${SIDE[stand]} 상대 ${PITCH[pitch]} ${r.pitches}구, 평균 ${fixed(r.avg_kmh, 1)}km/h`;
+    $("zone").replaceChildren(zone(`${SIDE[stand]} 상대 ${PITCH[pitch]}`, rows));
   };
-}, () => $("zone").replaceChildren(el("p", {}, sorry)));
+}, () => $("zone").replaceChildren(sorry));
 
 function drawPitches() {
   const kinds = starter.arsenal.filter((r) => r.stand === at.stand).map((r) => [r.pitch_type, PITCH[r.pitch_type]]);
@@ -61,31 +59,28 @@ function drawPitches() {
   choices($("pitches"), kinds, at.pitch, (v) => { at.pitch = v; drawZone(); });
   drawZone();
 }
+const drawPen = () => $("pen").replaceChildren(el("ul", { class: "arms" }, ...pens[at.team].pitchers.slice(0, 3).map((r) => arm(r, pens[at.team].played, false))));
 
 const drawGame = latest(async () => {
-  const [s, pen] = await Promise.all([get(`/matchup/starter?game=${at.game}`), get(`/matchup/bullpen?game=${at.game}&team=ours`)]);
+  const { game } = at, [s, ours, theirs] = await Promise.all([get(`/matchup/starter?game=${game}`), ...["ours", "theirs"].map((t) => get(`/matchup/bullpen?game=${game}&team=${t}`))]);
   return () => {
-    starter = s;
-    $("open").href = `/matchup?game=${at.game}`;
-    $("open-pen").href = `/matchup?game=${at.game}#pen`;
-    $("pen-title").textContent = `${at.game}차전 아침, 우리 팀 불펜 (가상)`;
-    $("pen").replaceChildren(armHead(), el("ul", { class: "arms" }, ...pen.pitchers.slice(0, 4).map((r) => arm(r, pen.played, false))));
+    starter = s; pens = { ours, theirs };
+    $("open").href = `/matchup?game=${game}`;
+    $("open-pen").href = `/matchup?game=${game}#pen`;
+    $("starter").textContent = `${s.starter}, ${HAND[s.throws]}`;
+    $("starter-about").textContent = `이번 시즌 ${s.starts}경기, ${s.pitches.toLocaleString()}구`;
+    $("notes").replaceChildren(...s.notes.map((t) => el("li", {}, t)));
+    $("row-matchup").textContent = `${GAMES.length}연전, 불펜 ${ours.pitchers.length + theirs.pitchers.length}명 (가상)`;
+    drawPen();
     drawPitches();
   };
-}, () => { $("zone").replaceChildren(el("p", {}, sorry)); $("pen").replaceChildren(el("p", {}, sorry)); });
+}, () => { starter = pens = undefined; $("starter").textContent = "상대 선발"; $("starter-about").textContent = sorry; for (const id of ["notes", "zone", "pitches", "pen"]) $(id).replaceChildren(); });
 
 choices($("games"), GAMES, at.game, (v) => { at.game = v; drawGame(); });
 choices($("stands"), Object.entries(SIDE), at.stand, (v) => { at.stand = v; if (starter) drawPitches(); });
+choices($("teams"), [["ours", "우리 팀"], ["theirs", "상대 팀"]], at.team, (v) => { at.team = v; if (pens) drawPen(); });
 drawGame();
 
-get("/ops/steps").then((steps) => $("innings").replaceChildren(innings(steps, (d) => el("a", { href: `/ops?day=${d}` }, short(d)))))
-  .catch((e) => { console.error(e); $("innings").textContent = sorry; });
-
-get("/ops/summary").then(({ season: s }) => {
-  $("ops-title").textContent = `한 시즌 ${s.days}일을 사람 손 없이 처리했습니다`;
-  $("ops-about").textContent = `투구 ${s.pitches.toLocaleString()}개를 적재하고 검사해 리포트까지 만들었습니다. 일부러 일으킨 장애 ${s.faults}건${s.detected === s.faults ? "을 모두" : ` 가운데 ${s.detected}건을`} 찾아냈고, 문제가 생긴 단계부터 다시 실행했습니다.`;
-}).catch(console.error);
-
-Promise.all(["FF", "SL", "CU", "CH"].map(async (t) => heatmap({ title: PITCH[t], rows: await get(`/analysis/locations?season=2026&pitch_type=${t}`) })))
-  .then((all) => $("league").replaceChildren(...all)).catch((e) => { console.error(e); $("league").textContent = sorry; });
+get("/ops/summary").then(({ season: s }) => { $("row-ops").textContent = `${s.days}일, 장애 ${s.faults}건 가운데 ${s.detected}건 감지`; }).catch(console.error);
+get("/health").then(({ tables: t }) => { $("row-analysis").textContent = `MLB 투구 ${t["statcast.pitches"].toLocaleString()}개, KBO 41시즌`; }).catch(console.error);
 </script>

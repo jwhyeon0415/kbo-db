@@ -1,7 +1,7 @@
 <div class="page-head">
   <div class="wrap">
     <h1>분석</h1>
-    <p>MLB 투구는 리그 전체, KBO 기록은 팀과 시즌 단위로 집계한 실제 값입니다. 선수별 기록은 공개하지 않습니다.</p>
+    <p>MLB 리그 전체 투구, KBO 팀·시즌 기록. 실제 집계 값, 선수별 기록 비공개</p>
   </div>
 </div>
 <div class="bar">
@@ -10,39 +10,39 @@
 
 <div class="wrap desk" id="mlb">
   <section class="sheet" aria-labelledby="where-title">
-    <h2 id="where-title">구종마다 어디로 오나</h2>
+    <h2 id="where-title">구종별 투구 위치</h2>
     <div class="pick wrapped" id="pitches" role="group" aria-label="구종"></div>
     <div id="where"></div>
-    <p class="fine">포수가 보는 방향입니다. 네모는 평균적인 스트라이크존이고, 색이 뚜렷할수록 많이 들어온 곳입니다.</p>
+    <p class="fine">포수 시점, 단위 ft. 네모: 평균 스트라이크존. 색이 진할수록 높은 비율</p>
     <details><summary>표로 보기</summary><table id="where-table"></table></details>
   </section>
   <section class="sheet" aria-labelledby="move-title">
-    <h2 id="move-title">구종마다 얼마나 휘나</h2>
+    <h2 id="move-title">구종별 움직임</h2>
     <div class="pick wrapped" id="hands" role="group" aria-label="던지는 손"></div>
     <div id="move"></div>
-    <p class="fine">회전이 없는 공과 비교해 벗어난 거리이고 단위는 인치입니다. 포수가 보는 방향이라 오른손과 왼손이 반대로 나타납니다.</p>
+    <p class="fine">회전 없는 공 대비 이동 거리, 단위 인치. 포수 시점이라 오른손과 왼손은 좌우 반대</p>
     <details><summary>표로 보기</summary><div class="scroll"><table id="move-table"></table></div></details>
   </section>
   <section class="sheet" aria-labelledby="count-title">
-    <h2 id="count-title">볼카운트마다 무엇을 던지나</h2>
+    <h2 id="count-title">볼카운트별 구종</h2>
     <div class="scroll"><table id="count"></table></div>
-    <p class="fine">카운트는 볼-스트라이크 순서입니다. 빠른 공은 포심·싱커·커터, 휘는 공은 슬라이더·커브 계열, 느린 공은 체인지업·스플리터 계열입니다.</p>
+    <p class="fine">카운트: 볼-스트라이크 순. 빠른 공: 포심·싱커·커터. 휘는 공: 슬라이더·커브 계열. 느린 공: 체인지업·스플리터 계열</p>
   </section>
   <section class="sheet" aria-labelledby="mix-title">
-    <h2 id="mix-title">무엇을 많이 던지나</h2>
+    <h2 id="mix-title">구종 구성</h2>
     <div class="scroll"><table id="mix"></table></div>
-    <p class="fine">구사율이 0.5% 이상인 구종입니다.</p>
+    <p class="fine">구사율 0.5% 이상 구종</p>
   </section>
 </div>
 
 <div class="wrap desk" id="kbo" hidden>
-  <div class="desk-head"><h2>구단이 걸어온 길</h2><label class="choose">구단 <select id="team"></select></label></div>
+  <div class="desk-head"><h2>구단별 시즌 흐름</h2><label class="choose">구단 <select id="team"></select></label></div>
   <div class="three" id="flow"></div>
   <details class="rules"><summary>표로 보기</summary><div class="scroll"><table id="flow-table"></table></div></details>
   <div class="desk-head"><h2>시즌 순위와 팀 기록</h2><label class="choose">시즌 <select id="year"></select></label></div>
   <section class="sheet rules" aria-label="시즌 순위와 팀 기록">
     <div class="scroll"><table id="standings"></table></div>
-    <p class="fine">타율과 평균자책점은 소속 선수 기록의 합으로 계산해, 시즌 중 이적이 있던 팀은 공식 기록과 조금 다를 수 있습니다.</p>
+    <p class="fine">타율·평균자책점: 소속 선수 기록 합산 값. 시즌 중 이적이 있던 팀은 공식 기록과 소폭 차이 가능</p>
   </section>
 </div>
 

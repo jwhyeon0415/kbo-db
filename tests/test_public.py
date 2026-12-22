@@ -55,9 +55,9 @@ def test_service_pages_share_one_layout(client):
         page = client.get(path)
         assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
         assert "{{" not in page.text and 'href="/dev"' in page.text
-    for path, kind in (("/app.css", "text/css"), ("/app.js", "text/javascript"), ("/display.woff2", "font/woff2")):
+    for path, kind in (("/app.css", "text/css"), ("/app.js", "text/javascript")):
         assert client.get(path).headers["content-type"].startswith(kind)
-    assert client.get("/display.css").status_code == 404
+    assert client.get("/app.txt").status_code == 422
 
 
 def test_first_version_stays_as_development_record(client):

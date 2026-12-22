@@ -233,7 +233,7 @@ KBO 적재(`python -m kbo_db.kbo.load`)는 공개하지 않은 원본이 `data/r
 uvicorn app:app --app-dir public_api
 ```
 
-서비스 화면은 `layout.html`에 본문(`index`, `matchup`, `ops`, `analysis`, `about`)을 넣어 만든다. 먼저 만든 화면은 `dev-*.html`이고 [개발 기록](https://kbo-db.vercel.app/dev)에서 볼 수 있다. 제목 글꼴은 Black Han Sans에서 쓰는 글자만 추렸다([OFL](public_api/display-OFL.txt)).
+서비스 화면은 `layout.html`에 본문(`index`, `matchup`, `ops`, `analysis`, `about`)을 넣어 만든다. 먼저 만든 화면은 `dev-*.html`이고 [개발 기록](https://kbo-db.vercel.app/dev)에서 볼 수 있다.
 
 Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 때 이 저장소의 고정된 커밋에서 `public_api`를 받아 해시를 확인한다.
 

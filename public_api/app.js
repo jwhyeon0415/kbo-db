@@ -4,7 +4,7 @@ const PITCH = { FF: "포심", SI: "싱커", FC: "커터", SL: "슬라이더", ST
 const HAND = { R: "우투", L: "좌투" };
 const SIDE = { L: "좌타자", R: "우타자" };
 const GAMES = [["1", "1차전"], ["2", "2차전"], ["3", "3차전"]];
-const sorry = "불러오지 못했습니다. 새로고침해 주세요.";
+const sorry = "불러오기 실패. 새로고침 필요";
 
 // 하나만 고르는 버튼 묶음
 function choices(box, options, value, pick) {
@@ -27,11 +27,7 @@ function latest(load, failed) {
   };
 }
 
-const zone = (title, rows) => {
-  const box = heatmap({ title, rows, grid: CENTIMETERS });
-  box.querySelectorAll(".cell").forEach((c, i) => c.style.setProperty("--i", i));
-  return box;
-};
+const zone = (title, rows) => heatmap({ title, rows, grid: CENTIMETERS });
 
 // 운영 기록. 리포트는 업체 B를 기다리지 않으므로 두 갈래로 나눠 보여 준다
 const LANES = [

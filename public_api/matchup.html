@@ -1,6 +1,6 @@
 <h1 class="sr">경기 준비</h1>
 <div class="bar">
-  <div class="wrap"><div class="pick" id="games" role="group" aria-label="경기"></div><p><b class="virtual">가상 데이터</b><span>선수와 경기는 모두 만든 것입니다</span></p></div>
+  <div class="wrap"><div class="pick" id="games" role="group" aria-label="경기"></div><p><b class="virtual">가상 데이터</b><span>실제 선수·경기 아님</span></p></div>
 </div>
 <section class="brief" aria-labelledby="starter-title">
   <div class="wrap">
@@ -8,7 +8,7 @@
       <p class="role">상대 선발</p>
       <h2 id="starter-title" aria-live="polite">불러오는 중</h2>
       <p id="starter-about"></p>
-      <ul id="notes"></ul>
+      <ul class="notes" id="notes"></ul>
     </div>
     <div class="pens" id="brief-pens"></div>
   </div>
@@ -16,32 +16,32 @@
 
 <div class="wrap desk">
   <section class="sheet" aria-labelledby="arsenal-title">
-    <h2 id="arsenal-title">무엇을 던지나</h2>
+    <h2 id="arsenal-title">구종 구성</h2>
     <div class="scroll"><table id="arsenal"></table></div>
-    <p class="fine">헛스윙률은 타자가 휘두른 공 가운데 맞지 않은 비율입니다. 구속은 MLB 평균을 바탕으로 만들어 KBO보다 빠른 편입니다. <a href="/about#virtual">가상 데이터를 만든 방법</a></p>
+    <p class="fine">헛스윙률: 스윙 가운데 맞지 않은 비율. 구속: MLB 평균 기반, KBO보다 빠른 편. <a href="/about#virtual">가상 데이터 제작 방법</a></p>
   </section>
   <section class="sheet" aria-labelledby="recent-title">
     <h2 id="recent-title">최근 5경기</h2>
     <div id="recent"></div>
-    <p class="fine">점선은 이번 시즌 등판의 평균입니다.</p>
+    <p class="fine">점선: 이번 시즌 등판 평균</p>
     <div class="scroll"><table id="recent-table"></table></div>
   </section>
 
   <div class="desk-head"><h2>타석별로 보기</h2><div class="pick" id="stands" role="group" aria-label="타석"></div></div>
   <section class="sheet" aria-labelledby="where-title">
-    <h3 id="where-title">어디로 오나</h3>
+    <h3 id="where-title">투구 위치</h3>
     <div class="pick wrapped" id="pitches" role="group" aria-label="구종"></div>
     <div id="where"></div>
-    <p class="fine">포수가 보는 방향이고 단위는 cm입니다. 네모는 평균적인 스트라이크존이고, 색이 뚜렷할수록 많이 들어온 곳입니다.</p>
+    <p class="fine">포수 시점, 단위 cm. 네모: 평균 스트라이크존. 색이 진할수록 높은 비율</p>
     <details><summary>표로 보기</summary><table id="where-table"></table></details>
   </section>
   <section class="sheet" aria-labelledby="counts-title">
-    <h3 id="counts-title">볼카운트마다 무엇을 던지나</h3>
+    <h3 id="counts-title">볼카운트별 구종</h3>
     <div class="scroll"><table class="shade" id="counts"></table></div>
     <p class="fine" id="counts-about"></p>
   </section>
 
-  <div class="desk-head" id="pen"><h2>불펜 상태</h2><p>경기 날 아침 기준, 최근 3일 동안 많이 던진 순서</p></div>
+  <div class="desk-head" id="pen"><h2>불펜 상태</h2><p>경기 당일 아침 기준, 최근 3일 투구 수 순</p></div>
   <section class="sheet" aria-labelledby="ours-title"><h3 id="ours-title">우리 팀</h3><div id="ours"></div></section>
   <section class="sheet" aria-labelledby="theirs-title"><h3 id="theirs-title">상대 팀</h3><div id="theirs"></div></section>
   <p class="fine rules" id="rules"></p>
@@ -62,7 +62,7 @@ const drawWhere = latest(async () => {
   const rows = await get(`/matchup/locations?game=${s.game}&stand=${stand}&pitch_type=${kind}`);
   return () => {
     const total = s.arsenal.find((r) => r.stand === stand && r.pitch_type === kind).pitches;
-    $("where").replaceChildren(zone(`${SIDE[stand]}에게 던진 ${PITCH[kind]} ${total}구${total < s.small ? " (공이 적어 참고만)" : ""}`, rows));
+    $("where").replaceChildren(zone(`${SIDE[stand]} 상대 ${PITCH[kind]} ${total}구${total < s.small ? " (공이 적어 참고만)" : ""}`, rows));
     fill($("where-table"), [["가로(cm)", (r) => `${r.x * 15}~${(r.x + 1) * 15}`], ["높이(cm)", (r) => `${r.z * 15}~${(r.z + 1) * 15}`], ["비율 (상위 15칸)", (r) => `${fixed(r.pct, 1)}%`], ["투구 수", (r) => r.pitches]], [...rows].sort((a, b) => b.pct - a.pct).slice(0, 15));
   };
 }, () => { $("where").replaceChildren(sorry); $("where-table").replaceChildren(); });
@@ -78,7 +78,7 @@ function drawStand() {
     tr.classList.toggle("few", few);
     if (!few) all.forEach((t, j) => { tr.cells[j + 1].style = shade(row(k, t)?.usage_pct ?? 0); });
   });
-  $("counts-about").textContent = `투구가 ${starter.small}개보다 적은 줄은 비율이 크게 흔들려 흐리게 표시합니다.`;
+  $("counts-about").textContent = `흐린 줄: 투구 ${starter.small}개 미만, 참고용`;
   const kinds = starter.arsenal.filter((r) => r.stand === state.stand).map((r) => [r.pitch_type, PITCH[r.pitch_type]]);
   if (!kinds.some(([k]) => k === pitch)) pitch = kinds[0][0];
   choices($("pitches"), kinds, pitch, (v) => { pitch = v; drawWhere(); });
@@ -90,7 +90,7 @@ const drawStarter = latest(async () => {
   return () => {
     starter = s;
     $("starter-title").textContent = `${s.starter}, ${HAND[s.throws]}`;
-    $("starter-about").textContent = `이번 시즌 ${s.starts}경기에서 ${s.pitches.toLocaleString()}구를 던졌습니다. 경기 전날까지의 기록입니다.`;
+    $("starter-about").textContent = `이번 시즌 ${s.starts}경기, ${s.pitches.toLocaleString()}구. 경기 전날까지 기록`;
     $("notes").replaceChildren(...s.notes.map((t) => el("li", {}, t)));
     const side = (t, stand) => `${fixed(s.arsenal.find((r) => r.stand === stand && r.pitch_type === t)?.usage_pct ?? 0, 0)}%`;
     const all = s.arsenal.filter((r) => r.stand === "전체"), top = all[0].usage_pct;
@@ -123,7 +123,7 @@ const drawPens = latest(async () => {
       })))), el("a", { class: "link", href: "#pen" }, "투수별로 보기"));
     for (const [team, { played, pitchers }] of pens) $(team).replaceChildren(armHead(), el("ul", { class: "arms" }, ...pitchers.map((r) => arm(r, played))));
     const { rules } = pens[0][1];
-    $("rules").textContent = `칸 안의 숫자는 그날 던진 공의 수이고, 빗금은 경기가 없던 날입니다. 상태를 나누는 기준은 예시입니다. 많이 던짐: 어제까지 ${rules.heavy_row}일 이상 연투했거나 3일 합 ${rules.heavy_3d}구 이상. 확인: 어제 던졌거나 3일 합 ${rules.check_3d}구 이상. 투구 수만으로 피로나 부상 위험을 알 수는 없고, 등판 여부는 코칭스태프가 정합니다.`;
+    $("rules").textContent = `숫자: 그날 투구 수. 빗금: 경기 없는 날. 상태 기준(예시): 많이 던짐은 어제까지 ${rules.heavy_row}일 이상 연투 또는 3일 합 ${rules.heavy_3d}구 이상, 확인은 어제 등판 또는 3일 합 ${rules.check_3d}구 이상. 피로·부상 판단 자료 아님, 등판 결정은 코칭스태프 몫`;
   };
 }, () => { $("brief-pens").replaceChildren(sorry); for (const id of ["ours", "theirs", "rules"]) $(id).replaceChildren(sorry); });
 
