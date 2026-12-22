@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse
 HERE = File(__file__).parent
 app = FastAPI(
     title="KBO DB 공개 API",
-    description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
-    version="0.2.0",
+    description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과, 가상 선수로 만든 경기 준비 자료. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
+    version="0.3.0",
 )
 
 
@@ -176,6 +176,68 @@ def counts(season: Season) -> list[dict]:
     return found(query("SELECT * FROM counts WHERE season = ? ORDER BY balls, strikes, kind", season))
 
 
+Game = Annotated[int, Query(ge=1, le=3, description="3연전 가운데 몇 번째 경기", examples=[1])]
+VIRTUAL = ["경기 준비 (가상 데이터)"]
+
+
+@app.get("/matchup/games", tags=VIRTUAL)
+def matchup_games() -> list[dict]:
+    """가상 3연전과 상대 선발. 선수와 경기는 모두 만든 것이고 실제 선수의 기록이 아니다."""
+    return query("SELECT * FROM virtual_games ORDER BY game")
+
+
+@app.get("/matchup/starter", tags=VIRTUAL)
+def matchup_starter(game: Game) -> dict:
+    """상대 선발(가상)의 핵심 3줄, 구종, 볼카운트별 구종, 등판별 구속과 투구 수. 그 경기 전날까지의 기록이다."""
+    return query("SELECT * FROM virtual_games WHERE game = ?", game)[0] | {
+        "small": query("SELECT value FROM virtual_rules WHERE name = 'small'")[0]["value"],
+        "notes": [r["text"] for r in query("SELECT text FROM virtual_notes WHERE game = ? ORDER BY position", game)],
+        "arsenal": query(
+            "SELECT stand, pitch_type, pitches, usage_pct, avg_kmh, swings, whiff_pct FROM virtual_arsenal"
+            " WHERE game = ? ORDER BY stand = '전체' DESC, stand, pitches DESC", game,
+        ),
+        "counts": query(
+            "SELECT stand, balls, strikes, pitch_type, pitches, count_pitches, usage_pct FROM virtual_counts"
+            " WHERE game = ? ORDER BY stand, balls, strikes, pitches DESC", game,
+        ),
+        "recent": query(
+            "SELECT starts_ago, pitches, pitch_type, avg_kmh FROM virtual_recent WHERE game = ? ORDER BY starts_ago", game
+        ),
+    }  # fmt: skip
+
+
+@app.get("/matchup/locations", tags=VIRTUAL)
+def matchup_locations(
+    game: Game,
+    stand: Annotated[Literal["L", "R"], Query(description="타석")],
+    pitch_type: Annotated[str, Query(pattern="^[A-Z]{2}$", examples=["FF"])],
+) -> list[dict]:
+    """상대 선발(가상)의 공이 들어온 위치. x, z는 15cm 칸 번호이고 포수가 보는 방향이다."""
+    return found(
+        query(
+            "SELECT x, z, pitches, pct FROM virtual_locations WHERE game = ? AND stand = ? AND pitch_type = ?",
+            game, stand, pitch_type,
+        )
+    )  # fmt: skip
+
+
+@app.get("/matchup/bullpen", tags=VIRTUAL)
+def matchup_bullpen(game: Game, team: Literal["ours", "theirs"]) -> dict:
+    """그 경기 날 아침의 불펜 상태(가상). days는 7일 전부터 어제까지다. 상태를 나누는 기준은 예시 값이다."""
+    days = query("SELECT * FROM virtual_bullpen_days WHERE game = ? AND team = ? ORDER BY days_ago DESC", game, team)
+    arms = query("SELECT * FROM virtual_bullpen WHERE game = ? AND team = ? ORDER BY position", game, team)
+    hidden = ("game", "team", "position")
+    return {
+        "rules": {r["name"]: r["value"] for r in query("SELECT * FROM virtual_rules WHERE name <> 'small'")},
+        "played": [bool(d["team_played"]) for d in days if d["name"] == arms[0]["name"]],
+        "pitchers": [
+            {k: v for k, v in a.items() if k not in hidden}
+            | {"days": [d["pitches"] for d in days if d["name"] == a["name"]]}
+            for a in arms
+        ],
+    }
+
+
 @app.get("/quality")
 def quality() -> list[dict]:
     """마지막 적재의 품질 규칙별 검사 수와 실패 수."""
@@ -183,5 +245,5 @@ def quality() -> list[dict]:
 
 
 @app.get("/{page}", include_in_schema=False)
-def page(page: Literal["pipeline", "analysis", "viz2022"]) -> FileResponse:
+def page(page: Literal["matchup", "pipeline", "analysis", "viz2022"]) -> FileResponse:
     return FileResponse(HERE / f"{page}.html")

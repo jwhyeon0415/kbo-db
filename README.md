@@ -2,11 +2,11 @@
 
 KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인.
 
-**[공개 화면](https://kbo-db.vercel.app)** · **[방법 비교](https://kbo-db.vercel.app/pipeline)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[2022년 시각화](https://kbo-db.vercel.app/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
+**[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[방법 비교](https://kbo-db.vercel.app/pipeline)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[2022년 시각화](https://kbo-db.vercel.app/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
 
 2022년에 분석용으로 모아 둔 엑셀 파일은 같은 자료가 여러 벌이고 군데군데 틀려 있었다. 이 저장소는 그 파일을 골라내고, 표준화하고, 검사해서 관계형 DB로 옮긴다. 같은 구조로 하루 단위로 쌓이는 투구 추적 데이터도 수집·적재한다.
 
-공개 범위: 코드, 팀 단위 집계, 품질·성능 리포트. 원본 파일과 선수별 KBO 기록은 저장소에 없다.
+공개 범위: 코드, 팀 단위 집계, 품질·성능 리포트, 가상 선수로 만든 경기 준비 화면. 원본 파일과 실제 선수별 기록은 저장소에 없다.
 
 ## 결과
 
@@ -79,6 +79,23 @@ flowchart LR
 [공개 화면](https://kbo-db.vercel.app)에서 14일을 하루씩 볼 수 있다. 날짜를 고르면 단계별 실행 횟수와 그날 장애의 감지, 영향, 조치가 나온다. 예: [단위가 바뀐 9월 19일](https://kbo-db.vercel.app/?day=2026-09-19). 화면의 시각은 시애틀 현지 시각이다.
 
 기록: [14일 시연](reports/scenario_demo.md) · [시즌 전체 재현](reports/scenario_season.md) · [현업 요청 3건](docs/requests.md) · [운영 안내서](docs/operations.md)
+
+### 경기 준비 화면 (가상 선수)
+
+코치와 전력분석 담당자가 경기 날 아침에 본다고 가정한 [화면](https://kbo-db.vercel.app/matchup)이다. 다음 상대 선발의 구종과 볼카운트별 선택, 두 팀 불펜의 최근 7일 투구 수를 경기마다 보여 준다. 실제 선수의 기록을 공개하지 않으려고 **선수와 경기를 모두 가상으로** 만들었다.
+
+```mermaid
+flowchart LR
+    L[MLB 리그 평균] --> G[투수별 성향을 주고<br>공을 하나씩 생성]
+    G -->|업체 A와 같은 CSV| K[적재·품질 검사] --> S[요약] --> Q[요청 SQL] --> P[화면]
+    G -. 정한 성향 .-> C{나온 값과 비교}
+    Q -.-> C
+```
+
+- 만든 투구 28,097개는 실제 데이터와 같은 적재기와 품질 규칙을 거친다. 걸린 행은 0이다.
+- 투수를 만들 때 정한 구사율이 SQL 결과로 다시 나오는지 확인한다. 정한 값은 화면을 만드는 데 쓰지 않는다. [비교 결과](reports/matchup.md)
+- 경기 날 아침에 알 수 있는 전날까지의 기록만 쓰는지 테스트로 확인한다.
+- 불펜 상태를 나누는 기준(연투, 3일 합)은 예시다. 투구 수만으로 피로를 알 수 없고, 승패나 부상은 예측하지 않는다.
 
 ### 지난 날짜를 다시 처리하기
 
@@ -202,6 +219,12 @@ python -m kbo_db.daily demo --fast                  # 14일을 기다리지 않�
 docker compose --profile scenario up --build        # 1분에 하루씩 실시간으로 (약 18분)
 ```
 
+경기 준비 화면의 가상 데이터는 원본 없이 만들 수 있다. 별도 DB(`kbo_matchup`)를 쓰고, 같은 명령은 같은 결과를 낸다.
+
+```bash
+python -m kbo_db.matchup
+```
+
 KBO 적재(`python -m kbo_db.kbo.load`)는 공개하지 않은 원본이 `data/raw/`에 있어야 한다. 원본 없이도 `pytest`가 합성 표본으로 같은 과정을 처음부터 끝까지 확인한다.
 
 공개용 API는 저장소에 있는 집계 파일만으로 실행된다.
@@ -232,12 +255,13 @@ Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 
 
 ## 테스트
 
-160개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
+180개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
 
 - **오류 주입**: 잘못된 값을 일부러 넣어 규칙마다 걸리는지, 나머지 행은 적재되는지
 - **멱등성**: 두 번 적재해도 그대로인지, 고친 행과 사라진 행이 반영되는지
 - **실패와 재개**: 적재가 실패하면 이전 데이터가 남는지, 수집이 끊긴 날짜부터 이어지는지
-- **공개 범위**: 내보낸 파일과 리포트에 선수 이름이 없는지
+- **가상 데이터**: 정한 성향이 결과로 나오는지, 그날 아침에 알 수 없는 기록이 섞이지 않는지
+- **공개 범위**: 내보낸 파일과 리포트에 실제 선수 이름이 없는지
 
 ## 한계
 

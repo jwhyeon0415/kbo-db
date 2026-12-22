@@ -1,4 +1,4 @@
-"""공개 배포용 SQLite를 만든다. 팀·시즌 단위 집계만 담고 선수 이름과 선수별 기록은 넣지 않는다.
+"""공개 배포용 SQLite를 만든다. 팀·시즌 단위 집계만 담고 실제 선수의 이름과 기록은 넣지 않는다.
 
 python -m kbo_db.export_public
 """
@@ -12,6 +12,7 @@ from kbo_db.config import REPORT_DIR, ROOT, SQL_DIR
 from kbo_db.daily.incidents import KINDS
 from kbo_db.db import connect
 from kbo_db.experiments_report import NOTES
+from kbo_db.matchup.build import KMH
 from kbo_db.viz2022 import public_rows
 
 OUT = ROOT / "public_api" / "public.sqlite"
@@ -110,6 +111,64 @@ def report_tables(directory: Path) -> dict[str, tuple[tuple, list]]:
     }  # fmt: skip
 
 
+VIRTUAL_TABLES = {
+    "virtual_games", "virtual_notes", "virtual_arsenal", "virtual_counts", "virtual_recent", "virtual_locations",
+    "virtual_bullpen", "virtual_bullpen_days", "virtual_rules",
+}  # fmt: skip
+
+
+def virtual_tables(directory: Path) -> dict[str, tuple[tuple, list]]:
+    """경기 준비 화면의 가상 선수 자료. 코치가 보는 화면이라 구속은 km/h로 바꾼다. days_ago는 1이 어제다."""
+    r = json.loads((directory / "matchup.json").read_text())
+
+    def rows(part: str, *names: str) -> list[tuple]:
+        return [(g["game"], *(x[n] for n in names)) for g in r["games"] for x in g["starter"][part]]
+
+    def kmh(mph: float | None) -> float | None:
+        return None if mph is None else round(mph * KMH, 1)
+
+    pens = [
+        (g["game"], team, i, p, g["played"])
+        for g in r["games"]
+        for team, arms in g["bullpen"].items()
+        for i, p in enumerate(arms, 1)
+    ]
+    state = ("name", "throws", "pitches_3d", "pitches_7d", "days_in_row", "rest_days", "status", "reason")
+    return {
+        "virtual_games": (
+            ("game", "starter", "throws", "starts", "pitches"),
+            [(g["game"], *(g["starter"][k] for k in ("name", "throws", "starts", "pitches"))) for g in r["games"]],
+        ),
+        "virtual_notes": (
+            ("game", "position", "text"),
+            [(g["game"], i, t) for g in r["games"] for i, t in enumerate(g["starter"]["notes"], 1)],
+        ),
+        "virtual_arsenal": (
+            ("game", "stand", "pitch_type", "pitches", "usage_pct", "avg_kmh", "swings", "whiff_pct"),
+            [(g, s, t, n, u, kmh(v), sw, w) for g, s, t, n, u, v, sw, w in
+             rows("arsenal", "stand", "pitch_type", "pitches", "usage_pct", "avg_mph", "swings", "whiff_pct")],
+        ),
+        "virtual_counts": (
+            ("game", "stand", "balls", "strikes", "pitch_type", "pitches", "count_pitches", "usage_pct"),
+            rows("counts", "stand", "balls", "strikes", "pitch_type", "pitches", "count_pitches", "usage_pct"),
+        ),
+        "virtual_recent": (
+            ("game", "starts_ago", "pitches", "pitch_type", "avg_kmh"),
+            [(g, a, n, t, kmh(v)) for g, a, n, t, v in rows("recent", "ago", "pitches", "pitch_type", "avg_mph")],
+        ),
+        "virtual_locations": (
+            ("game", "stand", "pitch_type", "x", "z", "pitches", "pct"),
+            rows("locations", "stand", "pitch_type", "x", "z", "pitches", "pct"),
+        ),
+        "virtual_bullpen": (("game", "team", "position", *state), [(g, t, i, *(p[k] for k in state)) for g, t, i, p, _ in pens]),
+        "virtual_bullpen_days": (
+            ("game", "team", "name", "days_ago", "pitches", "team_played"),
+            [(g, t, p["name"], 7 - k, n, int(played[k])) for g, t, _, p, played in pens for k, n in enumerate(p["days"])],
+        ),
+        "virtual_rules": (("name", "value"), [*r["status_rules"].items(), ("small", r["small"])]),
+    }  # fmt: skip
+
+
 def export(conn, out: Path = OUT, reports: Path = REPORT_DIR) -> dict[str, int]:
     out.parent.mkdir(exist_ok=True)
     out.unlink(missing_ok=True)
@@ -127,7 +186,7 @@ def export(conn, out: Path = OUT, reports: Path = REPORT_DIR) -> dict[str, int]:
         rows = public_rows(conn)
         lite.executemany("INSERT INTO viz2022 VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
         counts["viz2022"] = len(rows)
-        for table, (names, rows) in report_tables(reports).items():
+        for table, (names, rows) in (report_tables(reports) | virtual_tables(reports)).items():
             lite.execute(f"CREATE TABLE {table} ({', '.join(names)})")
             lite.executemany(f"INSERT INTO {table} VALUES ({', '.join('?' * len(names))})", rows)
             counts[table] = len(rows)

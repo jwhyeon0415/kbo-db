@@ -128,20 +128,23 @@ function explore(title, svg, items, width, step) {
   return box;
 }
 
-// 홈플레이트를 지난 위치. 칸은 0.25ft이고 비율이 높을수록 진하다
-function heatmap({ title, rows }) {
-  const C = 16, W = 20 * C + 50, H = 24 * C + 34, X = (x) => 40 + (x + 10) * C, Y = (z) => 6 + (21 - z) * C;
+// 홈플레이트를 지난 위치. 비율이 높을수록 진하다. grid는 칸 번호의 범위(위쪽 끝은 포함하지 않음), 칸 크기, 눈금이다
+// 스트라이크존은 홈플레이트 너비 17인치에 공 반지름을 더한 폭, 높이 1.5~3.5ft
+const FEET = { x: [-10, 10], z: [-2, 22], cell: 16, per: 0.25, unit: "ft", digits: 1, zone: [0.83, 1.5, 3.5], xs: [-2, -1, 0, 1, 2], zs: [0, 1, 2, 3, 4, 5] };
+const CENTIMETERS = { x: [-6, 6], z: [-1, 11], cell: 28, per: 15, unit: "cm", digits: 0, zone: [25.3, 45.7, 106.7], xs: [-60, -30, 0, 30, 60], zs: [0, 30, 60, 90, 120, 150] };
+function heatmap({ title, rows, grid = FEET }) {
+  const { x: [x0, x1], z: [z0, z1], cell: C, per, unit, digits, zone: [side, low, high] } = grid;
+  const W = (x1 - x0) * C + 50, H = (z1 - z0) * C + 34, X = (x) => 40 + (x - x0) * C, Y = (z) => 6 + (z1 - 1 - z) * C;
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `${title} 위치 분포. 화살표 키로 칸마다 값을 볼 수 있습니다.` });
   const top = Math.max(...rows.map((r) => r.pct));
   const items = rows.map((r) => {
     const node = el("rect", { class: "cell", x: X(r.x), y: Y(r.z), width: C, height: C, style: `fill:color-mix(in oklab, var(--s1) ${Math.round(4 + 96 * r.pct / top)}%, var(--surface))` });
     svg.append(node);
-    return { node, r, x: X(r.x) + C / 2, y: Y(r.z) + C / 2, lines: [`${r.pct.toFixed(2)}%`, `가로 ${((r.x + 0.5) / 4).toFixed(1)}ft, 높이 ${((r.z + 0.5) / 4).toFixed(1)}ft`] };
+    return { node, r, x: X(r.x) + C / 2, y: Y(r.z) + C / 2, lines: [`${r.pct.toFixed(2)}%`, `가로 ${((r.x + 0.5) * per).toFixed(digits)}${unit}, 높이 ${((r.z + 0.5) * per).toFixed(digits)}${unit}`, `${r.pitches.toLocaleString()}구`] };
   });
-  // 홈플레이트 너비 17인치에 공 반지름을 더한 폭, 높이 1.5~3.5ft
-  svg.append(el("rect", { class: "zone", x: 40 + (10 - 0.83 * 4) * C, y: 6 + (22 - 14) * C, width: 0.83 * 8 * C, height: 8 * C }));
-  for (const z of [0, 1, 2, 3, 4, 5]) svg.append(el("text", { x: 34, y: 6 + (22 - z * 4) * C + 4, "text-anchor": "end" }, `${z}ft`));
-  for (const x of [-2, -1, 0, 1, 2]) svg.append(el("text", { x: 40 + (10 + x * 4) * C, y: H - 6, "text-anchor": "middle" }, `${x}`));
+  svg.append(el("rect", { class: "zone", x: X(-side / per), y: Y(high / per) + C, width: (2 * side / per) * C, height: ((high - low) / per) * C }));
+  for (const z of grid.zs) svg.append(el("text", { x: 34, y: Y(z / per) + C + 4, "text-anchor": "end" }, `${z}${unit === "ft" ? "ft" : ""}`));
+  for (const x of grid.xs) svg.append(el("text", { x: X(x / per), y: H - 6, "text-anchor": "middle" }, `${x}`));
   items.sort((a, b) => b.r.pct - a.r.pct);  // 처음 고르는 칸은 비율이 가장 높은 칸
   const step = (key, at) => {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];

@@ -13,7 +13,7 @@ from kbo_db.config import ROOT
 from kbo_db.daily.steps import STEPS
 from kbo_db.experiments import EXPERIMENTS, compare
 from kbo_db.experiments_report import NOTES, markdown
-from kbo_db.export_public import EXPORTS, REPORT_TABLES, export
+from kbo_db.export_public import EXPORTS, REPORT_TABLES, VIRTUAL_TABLES, export
 
 DB = ROOT / "public_api" / "public.sqlite"
 spec = importlib.util.spec_from_file_location("public_app", ROOT / "public_api" / "app.py")
@@ -30,7 +30,7 @@ def test_public_file_has_only_team_level_tables():
     with sqlite3.connect(DB) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         columns = {c[1] for t in tables for c in conn.execute(f"PRAGMA table_info({t})")}
-    assert tables == set(EXPORTS) | REPORT_TABLES | {"viz2022"}
+    assert tables == set(EXPORTS) | REPORT_TABLES | VIRTUAL_TABLES | {"viz2022"}
     assert not {c for c in columns if any(w in c for w in ("player", "pitcher_id", "batter", "mlbam"))}
 
 
@@ -44,7 +44,7 @@ def test_public_endpoints(client):
         mix = client.get("/statcast/pitch-mix", params={"season": season}).json()
         assert sum(r["usage_pct"] for r in mix) == pytest.approx(100, abs=0.5)
     assert client.get("/quality").json()
-    for path in ("/", "/pipeline", "/analysis", "/viz2022"):
+    for path in ("/", "/matchup", "/pipeline", "/analysis", "/viz2022"):
         page = client.get(path)
         assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
     assert client.get("/없는화면").status_code in (404, 422)
@@ -134,6 +134,44 @@ def test_analysis(client):
         assert side["R"] < 0 < side["L"]
     assert client.get("/analysis/locations", params={"season": 2026, "pitch_type": "ZZ"}).status_code == 404
     assert client.get("/analysis/counts", params={"season": 2020}).status_code == 422
+
+
+def test_matchup_has_only_virtual_pitchers(client):
+    with sqlite3.connect(DB) as conn:
+        named = {
+            (t, c[1])
+            for t in VIRTUAL_TABLES
+            for c in conn.execute(f"PRAGMA table_info({t})")
+            if c[1] in ("name", "starter")
+        }
+        names = {r[0] for t, c in named if t != "virtual_rules" for r in conn.execute(f"SELECT {c} FROM {t}")}
+    assert names and all(re.fullmatch(r"가상 (선발|불펜) \d+", n) for n in names)
+    page = client.get("/matchup").text
+    assert "가상 데이터" in page and "가상 데이터" in page[page.index("<title>") : page.index("</title>")]
+
+
+def test_matchup_matches_the_report(client):
+    report = json.loads((ROOT / "reports" / "matchup.json").read_text())
+    assert [g["game"] for g in client.get("/matchup/games").json()] == [1, 2, 3]
+    for g in report["games"]:
+        s = client.get("/matchup/starter", params={"game": g["game"]}).json()
+        assert (s["starter"], s["notes"]) == (g["starter"]["name"], g["starter"]["notes"]) and len(s["notes"]) == 3
+        for stand in ("전체", "L", "R"):
+            assert sum(r["usage_pct"] for r in s["arsenal"] if r["stand"] == stand) == pytest.approx(100, abs=0.3)
+        assert sum(r["pitches"] for r in s["counts"]) == s["pitches"] == sum(r["pitches"] for r in s["recent"])
+        for r in (r for r in s["arsenal"] if r["stand"] != "전체"):
+            cells = client.get(
+                "/matchup/locations", params={"game": g["game"], "stand": r["stand"], "pitch_type": r["pitch_type"]}
+            )
+            assert 0.9 * r["pitches"] <= sum(c["pitches"] for c in cells.json()) <= r["pitches"]
+        for team in ("ours", "theirs"):
+            pen = client.get("/matchup/bullpen", params={"game": g["game"], "team": team}).json()
+            assert len(pen["pitchers"]) == 8 and len(pen["played"]) == 7
+            for p in pen["pitchers"]:
+                assert (sum(p["days"]), sum(p["days"][-3:])) == (p["pitches_7d"], p["pitches_3d"])
+                assert not any(n for n, played in zip(p["days"], pen["played"], strict=True) if not played)
+    assert client.get("/matchup/starter", params={"game": 4}).status_code == 422
+    assert client.get("/matchup/locations", params={"game": 1, "stand": "L", "pitch_type": "KN"}).status_code == 404
 
 
 def test_viz2022(client):

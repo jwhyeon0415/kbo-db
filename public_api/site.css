@@ -110,9 +110,37 @@ td.bar { min-width: 90px; }
 .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .hint { font-size: 14px; }
 .totals dd { font-weight: 600; }
+
+/* 경기 준비: 가상 표시, 고르는 버튼, 농도로 읽는 표 */
+.stick { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 20px 0 0; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.stick p { margin: 0; color: var(--fg); }
+.stick b { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 4px; background: var(--bulb); color: var(--bulb-fg); font-size: 14px; }
+.choose { display: flex; gap: 8px; }
+.choose button { min-height: 40px; padding: 6px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.choose button:hover { border-color: var(--sub); }
+.choose button[aria-pressed="true"] { background: var(--board); border-color: var(--board); color: var(--board-fg); font-weight: 600; }
+.points { margin: 0; padding: 0 0 0 20px; font-size: 18px; line-height: 1.75; font-variant-numeric: tabular-nums; }
+.next { margin-top: 32px; }
+.sub-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 40px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.sub-head h2, .sub-head h3 { margin: 0; font-size: 19px; }
+.shade td { border: 1px solid var(--bg); }
+.shade td.l { border-width: 1px 0; }
+.few td, td.few { color: var(--sub); font-style: italic; }
+.pen { min-width: 900px; }
+.pen small { display: block; font-size: 12.5px; font-weight: 400; color: var(--sub); }
+.pen .state { white-space: nowrap; border-color: transparent; }
+.pen .state.had { border-color: currentColor; }
+.pen .state.look { color: var(--fg); border-color: var(--sub); }
+.pen .state.calm { padding-left: 0; color: var(--sub); font-weight: 400; }
+.pen .zero { color: var(--sub); }
+.pen .off { background: var(--grid); }
+.pen .edge { padding-left: 20px; }
+.pen th:first-child, .pen td:first-child { position: sticky; left: 0; background: var(--bg); z-index: 1; }
 @media (max-width: 860px) {
   .pair { grid-template-columns: minmax(0, 1fr); }
   .day { gap: 28px; }
+  .pair > div + div { margin-top: 28px; }
+  .day > div + div { margin-top: 0; }
 }
 @media (max-width: 560px) {
   .board { padding: 8px 10px 10px; }
@@ -123,6 +151,13 @@ td.bar { min-width: 90px; }
   .lane li + li::before { width: 8px; }
   .move { margin-left: 0; width: 100%; }
   .move button { flex: 1; min-height: 44px; }
+  .stick { gap: 6px; padding: 8px 0; }
+  .stick p { font-size: 14px; }
+  .stick .choose { width: 100%; }
+  .stick .choose button { flex: 1; min-height: 44px; }
+  .choose button { min-height: 44px; }
+  .points { font-size: 16px; }
+  #arsenal th, #arsenal td, #counts th, #counts td { padding: 6px 4px; font-size: 14px; white-space: normal; }
   .plot { min-width: 0; }
   .plot th, .plot td { padding: 6px 4px; font-size: 13px; }
   .plot th:nth-child(1) { width: 36%; } .plot th:nth-child(3) { width: 18%; } .plot th:nth-child(4) { width: 29%; }
