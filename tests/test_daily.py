@@ -15,7 +15,7 @@ import psycopg
 import pytest
 import uvicorn
 
-from kbo_db.daily import link, server, steps, synth
+from kbo_db.daily import link, server, steps, synth, tasks
 from kbo_db.daily.clock import HOME, Clock, RemoteClock, at
 from kbo_db.daily.engine import BadData, Busy, Engine, NotYet, Skip, Step
 from kbo_db.daily.runner import Runner
@@ -492,6 +492,60 @@ def test_links_are_right_and_unknown_players_wait_for_a_person(conn, play, leagu
     assert after["waiting"] == 0 and after["linked"] >= q["linked"]
     with pytest.raises(ValueError, match="없는 업체 선수"):
         link.confirm_player(conn, "P없음", 101)
+
+
+@db
+def test_past_pitches_are_linked_when_a_waiting_player_becomes_clear(conn, play):
+    play()
+    vendor_id = conn.execute(
+        "SELECT vendor_player_id FROM vendor_b.player_links WHERE status = 'auto' ORDER BY 1"
+    ).fetchone()[0]
+    links = "SELECT count(*), count(at_bat_number) FROM vendor_b.pitch_links"
+    before = conn.execute(links).fetchone()
+    # 그 선수가 아직 이어지지 않았던 때로 되돌린다
+    conn.execute(
+        "UPDATE vendor_b.pitch_links k SET game_pk = NULL, at_bat_number = NULL, pitch_number = NULL,"
+        " reason = '선수 확인 대기' FROM vendor_b.pitches b"
+        " WHERE b.session = k.session AND b.seq = k.seq AND b.vendor_player_id = %s",
+        (vendor_id,),
+    )
+    assert conn.execute(links).fetchone()[1] < before[1]
+    assert link.link_waiting(conn, DAYS[9]) > 0
+    assert conn.execute(links).fetchone() == before
+    assert link.link_waiting(conn, DAYS[9]) == 0
+
+
+@db
+def test_steps_run_one_by_one_from_outside_give_the_same_result(conn, play, expected):
+    """Airflow처럼 단계마다 따로 부르고 실패하면 그 단계만 다시 불러도 결과가 같다."""
+    assert tasks.leading_to("check_b") == ["collect_b", "load_b", "check_b"]
+    assert tasks.leading_to("load_a") == ["collect_a", "load_a"]
+    assert tasks.leading_to("report") == ["report"]
+    plan = {DAYS[0]: "unit", DAYS[1]: "late", DAYS[2]: "partial", DAYS[3]: "renamed", DAYS[5]: "duplicate"}
+    ctx = play(plan, days=10, run=False).ctx
+    ctx.state.autocommit = True
+    for day in DAYS:
+        skipped = set()
+        for step in steps.STEPS:
+            if skipped & set(step.needs):
+                skipped.add(step.name)
+                continue
+            for attempt in range(1, 16):
+                try:
+                    tasks.run_step(ctx, day, step.name, attempt)
+                    break
+                except Skip:
+                    skipped.add(step.name)
+                    break
+                except (NotYet, BadData):
+                    pass
+            else:
+                pytest.fail(f"{day} {step.name}이 끝나지 않음")
+        tasks.recheck(ctx, day)
+    assert pitches(conn) == expected[10]
+    got = incidents(conn)
+    assert sorted((d, k) for d, k, _, _ in got) == sorted(plan.items())
+    assert all(resolved for *_, resolved in got)
 
 
 @db

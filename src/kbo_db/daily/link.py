@@ -181,6 +181,19 @@ def link_players(conn, day: date) -> dict[str, int]:
     return dict(conn.execute("SELECT status, count(*) FROM vendor_b.player_links GROUP BY 1").fetchall())
 
 
+def link_waiting(conn, before: date) -> int:
+    """확인 대기이던 선수가 이제 이어졌으면 그 선수가 나온 지난 날짜의 투구도 잇는다. 다시 이은 날짜 수를 돌려준다."""
+    days = conn.execute(
+        "SELECT DISTINCT k.game_date FROM vendor_b.pitch_links k JOIN vendor_b.pitches b USING (session, seq)"
+        " JOIN vendor_b.player_links l USING (vendor_player_id)"
+        " WHERE k.game_date < %s AND k.reason = '선수 확인 대기' AND l.mlbam_id IS NOT NULL ORDER BY 1",
+        (before,),
+    ).fetchall()
+    for (day,) in days:
+        link_pitches(conn, day)
+    return len(days)
+
+
 def confirm_player(conn, vendor_id: str, mlbam_id: int) -> int:
     """사람이 확인한 대응을 저장하고, 그 선수가 나온 날짜의 투구를 다시 잇는다. 다시 이은 날짜 수를 돌려준다."""
     done = conn.execute(

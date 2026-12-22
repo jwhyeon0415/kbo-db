@@ -59,6 +59,26 @@ services:
     depends_on:
       vendor: {condition: service_healthy}
 
+  # 같은 단계를 Airflow로: docker compose --profile airflow up --build -d → http://localhost:8181
+  airflow:
+    profiles: [airflow]
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    environment:
+      SCENARIO_URL: postgresql://kbo:kbo@postgres:5432/kbo_scenario_airflow
+      SCENARIO_DIR: /scenario
+      STATCAST_SOURCE: /statcast
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # 로그인 없음. 이 컴퓨터에서만 열린다
+    ports:
+      - "127.0.0.1:8181:8080"
+    volumes:
+      - ./data/statcast:/statcast:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+
 volumes:
   pgdata:
   scenario:

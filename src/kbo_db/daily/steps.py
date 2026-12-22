@@ -17,7 +17,7 @@ from kbo_db.config import SQL_DIR
 from kbo_db.daily.clock import HOME, at
 from kbo_db.daily.engine import BadData, NotYet, Skip, Step
 from kbo_db.daily.incidents import close_incident, open_incident
-from kbo_db.daily.link import link_pitches, link_players, load_b
+from kbo_db.daily.link import link_pitches, link_players, link_waiting, load_b
 from kbo_db.daily.summary import summarize
 from kbo_db.daily.teams import OUR_TEAM
 from kbo_db.db import load_run
@@ -298,6 +298,7 @@ def link_b(ctx: Context, day: date) -> dict:
         raise Skip("우리 팀 경기 없음")
     players = link_players(ctx.conn, day)
     pitches = link_pitches(ctx.conn, day)
+    link_waiting(ctx.conn, day)
     ctx.conn.commit()
     return {"players": players, "pitches": pitches}
 

@@ -25,8 +25,9 @@ from psycopg import conninfo, sql
 
 from kbo_db import backup
 from kbo_db.config import REPORT_DIR, SCENARIO_DIR, SCENARIO_URL, STATCAST_DIR
-from kbo_db.daily import server, steps, synth
+from kbo_db.daily import server, steps, synth, tasks
 from kbo_db.daily.clock import Clock, RemoteClock, at
+from kbo_db.daily.engine import BadData, NotYet, Skip
 from kbo_db.daily.link import confirm_player
 from kbo_db.daily.runner import Runner
 from kbo_db.daily.summary import summarize
@@ -114,6 +115,25 @@ def run(mode: str, url: str, root: Path, base_url: str) -> None:
         Runner(context, *plan["days"], backup_url=url, backup_every=plan["backup_every"]).run()
 
 
+def run_one(what: str, day: date, mode: str, url: str, root: Path, base_url: str, attempt: int) -> None:
+    """단계 하나(또는 recheck)만 실행한다. 할 일이 없으면 99로 끝나 Airflow가 '건너뜀'으로 표시한다."""
+    received = root / "received"
+    received.mkdir(parents=True, exist_ok=True)
+    crashes = {d for d, kind in PLANS[mode]["faults"].items() if kind == "crash"}
+    with connect(url, **as_role(LOADER)) as conn, connect(url, autocommit=True, **as_role(LOADER)) as state:
+        context = steps.Context(
+            conn, state, RemoteClock(base_url), base_url, received, before_commit=crash_once(received, crashes)
+        )
+        try:
+            result = tasks.recheck(context, day) if what == "recheck" else tasks.run_step(context, day, what, attempt)
+        except Skip as e:
+            print(f"건너뜀: {e}")
+            raise SystemExit(99) from None
+        except (NotYet, BadData) as e:
+            raise SystemExit(f"{type(e).__name__}: {e}") from None
+    print(json.dumps(result, ensure_ascii=False, default=str))
+
+
 def wait_for(vendor: subprocess.Popen, base_url: str, seconds: float = 30) -> None:
     deadline = time.monotonic() + seconds
     while True:
@@ -180,6 +200,13 @@ def main() -> None:
             p.add_argument("--speed", type=float, default=1440)
         if name == "run":
             p.add_argument("--vendor", default="http://127.0.0.1:8100")
+    sub.add_parser("steps")  # 단계와 순서를 JSON으로. Airflow DAG가 읽는다
+    step = sub.add_parser("step")
+    step.add_argument("name", choices=[*tasks.ORDER, "recheck"])
+    step.add_argument("day", type=date.fromisoformat)
+    step.add_argument("--attempt", type=int, default=1)
+    step.add_argument("--mode", choices=PLANS, default="demo")
+    step.add_argument("--vendor", default="http://127.0.0.1:8100")
     confirm = sub.add_parser("confirm")
     confirm.add_argument("vendor_player_id")
     confirm.add_argument("mlbam_id", type=int)
@@ -200,6 +227,10 @@ def main() -> None:
         serve(args.mode, SCENARIO_DIR, source, args.host, args.port, args.speed)
     elif args.what == "run":
         run(args.mode, SCENARIO_URL, SCENARIO_DIR, args.vendor)
+    elif args.what == "steps":
+        print(json.dumps({s.name: s.needs for s in steps.STEPS}))
+    elif args.what == "step":
+        run_one(args.name, args.day, args.mode, SCENARIO_URL, SCENARIO_DIR, args.vendor, args.attempt)
     else:
         with connect(SCENARIO_URL) as conn:
             days = confirm_player(conn, args.vendor_player_id, args.mlbam_id)

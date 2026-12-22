@@ -4,5 +4,6 @@
 !src
 !sql
 !contracts
+!airflow
 **/__pycache__
 **/*.egg-info
