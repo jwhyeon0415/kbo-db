@@ -239,7 +239,7 @@ def synthetic(conn) -> str:
         "",
         "### 동시 접속",
         "",
-        "무작위 투수의 한 시즌 구종 요약(Q1 형태)을 pgbench로 8초씩 실행했다. 시즌 파티션 + 인덱스 구성.",
+        "무작위 투수의 한 시즌 구종 요약(Q1 형태)을 pgbench로 4초씩 실행했다. 시즌 파티션 + 인덱스 구성.",
         "",
         "| 동시 접속 | 초당 처리 | 평균 응답 |",
         "|---:|---:|---:|",
@@ -249,7 +249,7 @@ def synthetic(conn) -> str:
     return "\n".join(out)
 
 
-def concurrency(clients: int, years: list[int], seconds: int = 8) -> tuple[int, float, float]:
+def concurrency(clients: int, years: list[int], seconds: int = 4) -> tuple[int, float, float]:
     script = (
         "\\set i random(1, 800)\n"
         f"\\set y random({min(years) + 1}, {max(years)})\n"

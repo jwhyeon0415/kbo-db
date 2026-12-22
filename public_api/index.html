@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KBO DB</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: #fbfbf9; --fg: #1b1f24; --sub: #5d6672; --line: #d9dce1; --bar: #2f5d8c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14171b; --fg: #e8eaed; --sub: #9aa4b0; --line: #30363d; --bar: #7fb0e0; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 8px; }
+  p { margin: 0 0 12px; color: var(--sub); }
+  a { color: inherit; }
+  label { display: inline-block; margin-bottom: 8px; }
+  select { font: inherit; padding: 4px 8px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { font-weight: 600; color: var(--sub); font-size: 14px; }
+  .l { text-align: left; }
+  .bar { width: 35%; text-align: left; }
+  .bar i { display: block; height: 10px; border-radius: 2px; background: var(--bar); }
+</style>
+</head>
+<body>
+<main>
+  <h1>KBO DB</h1>
+  <p>KBO 시즌 기록과 MLB Statcast 투구 데이터를 PostgreSQL에 적재한 프로젝트의 공개용 조회 화면입니다. 팀·시즌 집계만 공개합니다.
+    <a href="/docs">API 문서</a> · <a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></p>
+  <section>
+    <h2>KBO 시즌 순위와 팀 집계</h2>
+    <label>시즌 <select id="season"></select></label>
+    <div class="scroll"><table id="standings" aria-live="polite"></table></div>
+    <p>타율·평균자책점은 소속 선수 기록의 합으로 계산해 시즌 중 이적이 있던 팀은 공식 기록과 조금 다를 수 있습니다.</p>
+  </section>
+  <section>
+    <h2>MLB 구종 구성</h2>
+    <label>시즌 <select id="mlb"></select></label>
+    <div class="scroll"><table id="mix" aria-live="polite"></table></div>
+  </section>
+  <section>
+    <h2>적재한 행 수</h2>
+    <div class="scroll"><table id="tables"></table></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
+const PITCH = { FF: "포심", SI: "싱커", SL: "슬라이더", CH: "체인지업", FC: "커터", ST: "스위퍼", CU: "커브", FS: "스플리터", KC: "너클커브", SV: "슬러브", KN: "너클볼" };
+const fixed = (v, n) => (v === null ? "-" : v.toFixed(n));
+
+function fill(table, columns, rows) {
+  const head = document.createElement("tr");
+  for (const [name, , cls] of columns) {
+    const th = document.createElement("th");
+    th.textContent = name; th.scope = "col"; th.className = cls || "";
+    head.append(th);
+  }
+  const body = rows.map((row) => {
+    const tr = document.createElement("tr");
+    for (const [, value, cls] of columns) {
+      const td = document.createElement("td");
+      const v = value(row);
+      if (v instanceof Node) td.append(v); else td.textContent = v;
+      td.className = cls || "";
+      tr.append(td);
+    }
+    return tr;
+  });
+  table.replaceChildren(head, ...body);
+}
+
+function choices(select, from, to, show) {
+  for (let y = from; y >= to; y--) select.add(new Option(y, y));
+  const run = () => show(select.value).catch(() => { select.closest("section").querySelector("table").textContent = "불러오지 못했습니다."; });
+  select.addEventListener("change", run);
+  run();
+}
+
+choices($("season"), 2022, 1982, async (y) => fill($("standings"), [
+  ["순위", (r) => r.regular_rank], ["팀", (r) => r.team, "l"], ["타율", (r) => fixed(r.avg, 3)], ["장타율", (r) => fixed(r.slg, 3)],
+  ["홈런", (r) => r.hr], ["도루", (r) => r.sb], ["평균자책점", (r) => fixed(r.era, 2)], ["WHIP", (r) => fixed(r.whip, 2)],
+], await get(`/seasons/${y}/standings`)));
+
+choices($("mlb"), 2026, 2024, async (y) => {
+  const rows = (await get(`/statcast/pitch-mix?season=${y}`)).filter((r) => r.usage_pct >= 0.5);
+  const max = Math.max(...rows.map((r) => r.usage_pct));
+  fill($("mix"), [
+    ["구종", (r) => (PITCH[r.pitch_type] ? `${PITCH[r.pitch_type]} (${r.pitch_type})` : r.pitch_type), "l"], ["", (r) => { const i = document.createElement("i"); i.style.width = `${100 * r.usage_pct / max}%`; return i; }, "bar"],
+    ["구사율", (r) => `${fixed(r.usage_pct, 1)}%`], ["투구 수", (r) => r.pitches.toLocaleString()],
+    ["평균 구속(mph)", (r) => fixed(r.avg_mph, 1)], ["평균 회전수", (r) => fixed(r.avg_rpm, 0)],
+  ], rows);
+});
+
+get("/health").then((h) => fill($("tables"), [["표", (r) => r[0], "l"], ["행 수", (r) => r[1].toLocaleString()]], Object.entries(h.tables)));
+</script>
+</body>
+</html>
