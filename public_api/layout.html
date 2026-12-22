@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="상대 선발과 불펜 상태를 경기 전에 한 화면에서 확인합니다. 가상 선수로 만든 개인 프로젝트입니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f4634'/%3E%3Cpath d='M5 5h14v8l-7 7-7-7z' fill='%23ffd04a'/%3E%3C/svg%3E">
+<link rel="preload" href="/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/" data-nav="index"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v10l-9 9-9-9z"/></svg>덕아웃 노트</a>
+    <nav aria-label="주요 메뉴"><a href="/matchup" data-nav="matchup">경기 준비</a><a href="/ops" data-nav="ops">데이터 운영</a><a href="/analysis" data-nav="analysis">분석</a></nav>
+    <a class="about" href="/about" data-nav="about">프로젝트 소개</a>
+  </div>
+</header>
+<main id="main">
+{{body}}
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <p class="logo">덕아웃 노트</p>
+      <p>야구 데이터를 모으고 검사해 경기 준비 화면까지 만든 개인 프로젝트입니다. 특정 구단과 관계가 없습니다.</p>
+    </div>
+    <nav aria-label="서비스"><a href="/matchup">경기 준비</a><a href="/ops">데이터 운영</a><a href="/analysis">분석</a></nav>
+    <nav aria-label="프로젝트"><a href="/about">프로젝트 소개</a><a href="/dev">개발 기록</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
+  </div>
+</footer>
+</body>
+</html>

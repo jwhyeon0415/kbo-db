@@ -1,0 +1,135 @@
+<section class="page-head">
+  <div class="wrap">
+    <h1>데이터 운영</h1>
+    <p id="lede">매일 경기 데이터를 받아 적재하고, 검사하고, 다음 상대 리포트까지 만듭니다.</p>
+    <div class="innings" id="board" role="region" tabindex="0" aria-label="14일 동안의 처리 기록"></div>
+    <p class="fine">숫자는 업체마다 그날 가장 많이 실행한 단계의 실행 횟수이고, 다시 실행한 날은 노란색입니다. 날짜를 누르면 아래에 그날의 기록이 나옵니다.</p>
+    <p class="fine">지난 MLB 경기를 가상 일정으로 다시 흘려보내고 장애를 일부러 일으킨 기록입니다. 업체 A는 실제 공개 투구 데이터, 업체 B는 직접 만든 데이터입니다.</p>
+  </div>
+</section>
+
+<div class="wrap desk">
+  <div class="desk-head" id="day"><h2 id="day-title" aria-live="polite">불러오는 중</h2><span class="tag" id="day-state"></span>
+    <div class="pick move"><button type="button" id="prev" disabled>이전 날</button><button type="button" id="next" disabled>다음 날</button></div></div>
+  <section class="sheet" aria-labelledby="flow-title"><h3 id="flow-title">처리 흐름</h3><div id="flow"></div></section>
+  <section class="sheet" aria-labelledby="log-title"><h3 id="log-title">그날의 기록</h3><div id="log"></div></section>
+
+  <div class="desk-head"><h2>들어온 값이 평소와 같은가</h2><p>직전 날짜들로 계산한 평소 범위(연한 띠)와 매일 비교합니다. 다시 처리한 날은 고친 뒤의 값입니다.</p></div>
+  <div class="two" id="quality"></div>
+  <details class="rules"><summary>표로 보기</summary><div class="scroll"><table id="quality-table"></table></div></details>
+
+  <section class="sheet rules" aria-labelledby="incidents-title">
+    <h2 id="incidents-title">14일 동안 찾아낸 장애</h2>
+    <ul class="faults" id="incidents"></ul>
+    <p class="fine">미리 정한 날에 일부러 일으킨 장애입니다. 시각은 모두 시애틀 현지 시각입니다.</p>
+  </section>
+
+  <section class="sheet rules" aria-labelledby="season-title">
+    <h2 id="season-title">2026 시즌 전체를 처리한 결과</h2>
+    <dl class="totals" id="season"></dl>
+    <p class="fine">같은 파이프라인으로 시즌 전체를 사람 손 없이 이어서 처리했습니다. <a href="/dev/pipeline">처리 방법 7가지를 비교하고 고른 이유</a></p>
+  </section>
+</div>
+
+<script src="/charts.js"></script>
+<script src="/app.js"></script>
+<script>
+const METRICS = { pitches_per_game: ["경기당 투구 수", 0, "개"], fastball_speed: ["포심 구속 중앙값", 1, "mph"] };
+const WORDS = { load_a: "업체 A 적재", check_b: "업체 B 검사", at_bat_gap_rate: "타석 안에서 투구 번호가 빠진 비율", pitches_per_game: "경기당 투구 수", plate_x: "공이 지나간 가로 위치", pitch_type: "구종" };
+const plain = (t) => t.replace(/\['|'\]/g, "").replace(/[a-z]+(_[a-z]+)+/g, (w) => WORDS[w] ?? w);
+const long = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+const time = (t) => new Date(t.replace(" ", "T"));
+const clock = (t) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(time(t)).map((q) => [q.type, q.value]));
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+};
+const took = (r) => { const h = Math.round((time(r.resolved_at) - time(r.detected_at)) / 36e5); return h ? `${h}시간 뒤 해결` : "바로 해결"; };
+const facts = (pairs) => pairs.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)));
+
+Promise.all([get("/ops/steps"), get("/ops/quality"), get("/ops/incidents")]).then(([steps, quality, incidents]) => {
+  const days = [...new Set(steps.map((r) => r.game_date))];
+  const at = (d, s) => steps.find((r) => r.game_date === d && r.step === s);
+  const on = (d) => incidents.filter((r) => r.game_date === d);
+  const buttons = days.map((d) => el("button", { type: "button", "aria-pressed": "false", "aria-label": `${long(d)}${on(d).length ? ", 장애 있음" : ""}` }, short(d)));
+  const table = innings(steps, (d) => buttons[days.indexOf(d)]);
+  $("board").replaceChildren(table);
+
+  const charts = Object.entries(METRICS).map(([m, [title, digits, unit]]) => {
+    const r = quality.filter((q) => q.metric === m);
+    return lineChart({ title: `${title}(${unit})`, xs: r.map((q) => short(q.game_date)), xLabel: (x) => x, format: (v) => v.toFixed(digits),
+      band: { name: "평소 범위", low: r.map((q) => q.low), high: r.map((q) => q.high) }, onPick: (i) => choose(i),
+      series: [{ name: "그날 값", color: "var(--s1)", values: r.map((q) => q.value), mark: "both" }] });
+  });
+  $("quality").replaceChildren(...charts.map((c) => el("div", { class: "sheet" }, c)));
+  fill($("quality-table"), [["지표", (r) => METRICS[r.metric][0], "l"], ["경기일", (r) => short(r.game_date)], ["값", (r) => fixed(r.value, 1)], ["평소 범위", (r) => `${fixed(r.low, 1)}~${fixed(r.high, 1)}`], ["판정", (r) => (r.ok ? "정상" : "벗어남")]], quality);
+
+  function quiet(d) {
+    const out = [];
+    if (steps.filter((r) => r.game_date === d).every((r) => r.attempts <= 1)) out.push("장애가 없었고, 실행한 단계는 모두 한 번에 끝났습니다.");
+    if (at(d, "collect_b").status === "skipped") out.push("업체 B 장비가 있는 구장에 경기가 없어 업체 B 단계는 건너뛰었습니다.");
+    if (at(d, "report").status === "skipped") out.push("시즌 마지막 날이라 다음 상대가 없어 리포트는 만들지 않았습니다.");
+    return out.length ? out : ["장애로 기록된 일이 없었습니다."];
+  }
+
+  let now = -1;
+  function choose(i, save = true) {
+    now = i;
+    const d = days[i], bad = on(d), box = $("board"), cell = buttons[i].parentElement;
+    buttons.forEach((b, k) => { b.setAttribute("aria-pressed", String(k === i)); b.tabIndex = k === i ? 0 : -1; });
+    for (const tr of table.rows) [...tr.cells].forEach((c, k) => c.classList.toggle("on", k === i + 1));
+    // 휴대폰에서 고른 날짜가 가려져 있으면 보이는 곳까지 옆으로 민다
+    const left = cell.offsetLeft - table.rows[0].cells[0].offsetWidth - 14, right = cell.offsetLeft + cell.offsetWidth + 14;
+    if (left < box.scrollLeft) box.scrollLeft = left;
+    else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth;
+    $("prev").disabled = i === 0; $("next").disabled = i === days.length - 1;
+    $("day-title").textContent = `${long(d)} 경기`;
+    $("day-state").textContent = bad.length ? "장애 해결" : "정상";
+    $("day-state").className = `tag ${bad.length ? "heavy" : "look"}`;
+    $("flow").replaceChildren(...LANES.map(([lane, names]) => el("div", { class: "lane" }, el("b", {}, lane), el("ol", {}, ...Object.entries(names).map(([s, name]) => {
+      const r = at(d, s), none = r.status === "skipped";
+      return el("li", { class: none ? "none" : r.attempts > 1 ? "many" : "" }, name, el("small", {}, none ? "건너뜀" : `${r.attempts}번 실행`));
+    })))),
+      el("dl", { class: "facts" }, ...facts([["마지막 처리", clock(at(d, "report").finished_at)],
+        ...Object.entries(METRICS).map(([m, [title, digits, unit]]) => { const q = quality.find((r) => r.metric === m && r.game_date === d); return [title, `${fixed(q.value, digits)}${unit} (평소 ${fixed(q.low, digits)}~${fixed(q.high, digits)})`]; })])),
+      el("p", { class: "fine" }, "리포트는 업체 B를 기다리지 않고 먼저 만듭니다."));
+    $("log").replaceChildren(...(bad.length ? bad.flatMap((r) => [el("p", { class: "fault-name" }, r.title),
+      el("dl", { class: "facts" }, ...facts([["내용", plain(r.detail)], ["찾은 방법", plain(r.detected_by)], ["영향", r.impact], ["조치", r.action], ["해결", `${clock(r.detected_at)}에 찾아 ${took(r)}`], ["재발 방지", r.prevention]]))])
+      : quiet(d).map((t) => el("p", {}, t))));
+    charts.forEach((c) => c.pick(i));
+    if (save) history.replaceState(null, "", `?day=${d}`);
+  }
+  buttons.forEach((b, i) => {
+    b.addEventListener("click", () => choose(i));
+    b.addEventListener("keydown", (e) => {
+      const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: days.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      if (days[to]) { choose(to); buttons[to].focus({ preventScroll: true }); }
+    });
+  });
+  table.addEventListener("click", (e) => { const td = e.target.closest("td"); if (td) choose(td.cellIndex - 1); });
+  $("prev").addEventListener("click", () => choose(now - 1));
+  $("next").addEventListener("click", () => choose(now + 1));
+
+  $("incidents").replaceChildren(...incidents.map((r) => {
+    const a = el("a", { href: `/ops?day=${r.game_date}` }, r.title);
+    a.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault(); choose(days.indexOf(r.game_date)); $("day").scrollIntoView(); buttons[now].focus({ preventScroll: true });
+    });
+    return el("li", {}, el("span", {}, short(r.game_date)), a, el("span", {}, plain(r.detected_by)), el("span", {}, took(r)));
+  }));
+
+  // 주소에 날짜가 없으면 가장 최근에 장애가 있던 날부터 보여 준다
+  const asked = days.indexOf(new URLSearchParams(location.search).get("day"));
+  choose(asked >= 0 ? asked : days.indexOf(incidents.at(-1).game_date), false);
+}).catch((e) => { console.error(e); $("day-title").textContent = "그날의 기록"; for (const id of ["board", "flow", "log", "quality", "incidents"]) $(id).textContent = sorry; });
+
+get("/ops/summary").then(({ season: s }) => {
+  $("lede").textContent = `2026 시즌 ${s.days}일을 사람 손 없이 처리했고, 일부러 일으킨 장애 ${s.faults}건${s.detected === s.faults ? "을 모두" : ` 가운데 ${s.detected}건을`} 찾아냈습니다.`;
+  $("season").replaceChildren(...facts([
+    ["처리한 날짜", `${s.days}일`], ["적재한 투구", `${s.pitches.toLocaleString()}개`], ["찾아낸 장애", `${s.faults}건 가운데 ${s.detected}건`], ["잘못 울린 경보", `${s.false_alarms}건`],
+    ["하루 처리 시간", `${fixed(s.seconds_per_day, 1)}초 (중앙값)`], ["백업 복구", `${fixed(s.restore_seconds, 1)}초`],
+    ["업체 B 투구 연결 정확도", `${fixed(100 * s.b_correct / s.b_linked, 1)}% (직접 만든 데이터)`], ["업체 B 선수 연결", `${s.players}명 가운데 ${s.players_linked}명 자동, ${s.players - s.players_linked}명 확인 대기`]]));
+}).catch((e) => { console.error(e); $("season").textContent = sorry; });
+</script>

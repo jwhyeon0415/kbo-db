@@ -15,6 +15,10 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
 main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+/* 개발 기록 표시 */
+.back { max-width: none; margin: -16px 0 16px; font-size: 14px; }
+.back b { margin-right: 6px; color: var(--fg); }
+
 nav { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-bottom: 12px; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
 nav a { color: var(--sub); text-decoration: none; padding: 4px 0; }
 nav a:hover { color: var(--fg); }

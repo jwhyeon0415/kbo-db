@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>분석 · 개발 기록</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<main>
+  <p class="back"><b>개발 기록</b> 서비스 화면을 만들기 전, 과정과 근거를 확인하려고 만든 화면입니다. <a href="/">서비스 화면으로 돌아가기</a></p>
+  <nav aria-label="화면"><a href="/dev">운영 현황</a><a href="/dev/matchup">경기 준비</a><a href="/dev/pipeline">개선 기록</a><a href="/dev/analysis" aria-current="page">분석</a><a href="/dev/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
+  <h1>투구 데이터와 팀 기록 분석</h1>
+  <p>MLB 투구는 리그 전체, KBO는 팀·시즌 단위로 집계했습니다. 선수별 기록은 공개하지 않습니다.</p>
+  <div class="filters"><label>MLB 시즌 <select id="season"><option>2026</option><option>2025</option><option>2024</option></select></label></div>
+  <div class="pair">
+  <section>
+    <h2>구종마다 공이 들어오는 위치</h2>
+    <p>포수가 보는 방향입니다. 색이 진할수록 그 칸으로 들어온 비율이 높습니다. 네모는 스트라이크존의 평균적인 크기로, 실제 존의 위아래는 타자마다 다릅니다.</p>
+    <div class="filters"><label>구종 <select id="pitch"></select></label></div>
+    <div class="charts" id="where"></div>
+    <details><summary>표로 보기</summary><div class="scroll"><table id="where-table"></table></div></details>
+  </section>
+  <section>
+    <h2>구종별 구속과 움직임</h2>
+    <p>움직임은 회전이 없는 공과 비교해 얼마나 벗어났는지입니다. 가로는 포수가 보는 방향이라 오른손과 왼손이 반대로 나타납니다.</p>
+    <div class="filters"><label>던지는 손 <select id="hand"><option value="R">오른손</option><option value="L">왼손</option></select></label></div>
+    <div class="charts" id="move"></div>
+    <details><summary>표로 보기</summary><div class="scroll"><table id="move-table"></table></div></details>
+  </section>
+  </div>
+  <section>
+    <h2>볼카운트별 구종 선택</h2>
+    <p>카운트마다 어떤 종류의 공을 던졌는지입니다. 카운트는 볼-스트라이크 순서입니다.</p>
+    <div class="legend" id="kinds"></div>
+    <div class="scroll"><table id="count"></table></div>
+  </section>
+  <section>
+    <h2>MLB 구종 구성</h2>
+    <div class="scroll"><table id="mix"></table></div>
+  </section>
+  <section>
+    <h2>KBO 팀 순위 흐름</h2>
+    <div class="filters"><label>구단 <select id="team"></select></label></div>
+    <div class="charts" id="flow"></div>
+    <details><summary>표로 보기</summary><div class="scroll"><table id="flow-table"></table></div></details>
+  </section>
+  <section>
+    <h2>KBO 시즌 순위와 팀 집계</h2>
+    <div class="filters"><label>시즌 <select id="year"></select></label></div>
+    <div class="scroll"><table id="standings"></table></div>
+    <p>타율·평균자책점은 소속 선수 기록의 합으로 계산해 시즌 중 이적이 있던 팀은 공식 기록과 조금 다를 수 있습니다.</p>
+  </section>
+</main>
+<script src="/charts.js"></script>
+<script>
+const PITCH = { FF: "포심", SI: "싱커", SL: "슬라이더", CH: "체인지업", FC: "커터", ST: "스위퍼", CU: "커브", FS: "스플리터", KC: "너클커브", SV: "슬러브", KN: "너클볼", FA: "기타 직구", EP: "이퓨스", FO: "포크볼", CS: "느린 커브", SC: "스크루볼" };
+const named = (t) => (PITCH[t] ? `${PITCH[t]} (${t})` : t);
+const KINDS = [["fast", "빠른 공 (포심·싱커·커터)", "var(--s1)"], ["breaking", "휘는 공 (슬라이더·커브 계열)", "var(--s2)"], ["offspeed", "느린 공 (체인지업·스플리터 등)", "var(--s3)"]];
+for (const t of ["FF", "SI", "FC", "SL", "ST", "CU", "CH", "FS"]) $("pitch").add(new Option(PITCH[t], t));
+for (let y = 2022; y >= 1982; y--) $("year").add(new Option(y, y));
+$("kinds").append(...KINDS.map(([, t, c]) => el("span", {}, el("i", { class: "swatch", style: `background:${c}` }), t)));
+
+// 고른 값이 바뀌면 다시 그린다. 늦게 온 응답이 새 화면을 덮지 않게 마지막 요청만 쓴다.
+function bind(ids, target, draw) {
+  let last = 0;
+  const run = async () => {
+    const now = ++last;
+    try { const put = await draw(); if (now === last) put(); } catch (e) { if (now === last) $(target).textContent = "불러오지 못했습니다."; }
+  };
+  ids.forEach((id) => $(id).addEventListener("change", run));
+  run();
+}
+
+bind(["season", "pitch"], "where", async () => {
+  const t = $("pitch").value, rows = await get(`/analysis/locations?season=${$("season").value}&pitch_type=${t}`);
+  return () => {
+    $("where").replaceChildren(heatmap({ title: `${$("season").value}년 ${PITCH[t]}`, rows }));
+    const top = [...rows].sort((a, b) => b.pct - a.pct).slice(0, 20);
+    fill($("where-table"), [["가로(ft)", (r) => `${fixed(r.x / 4, 2)}~${fixed((r.x + 1) / 4, 2)}`], ["높이(ft)", (r) => `${fixed(r.z / 4, 2)}~${fixed((r.z + 1) / 4, 2)}`], ["비율 (상위 20칸)", (r) => `${fixed(r.pct, 2)}%`], ["투구 수", (r) => r.pitches.toLocaleString()]], top);
+  };
+});
+
+bind(["season", "hand"], "move", async () => {
+  const rows = await get(`/analysis/movement?season=${$("season").value}&p_throws=${$("hand").value}`);
+  return () => {
+    $("move").replaceChildren(scatter({ title: `${$("season").value}년 ${$("hand").selectedOptions[0].text} 투수의 평균 움직임(인치)`, points: rows.map((r) => ({ name: PITCH[r.pitch_type] || r.pitch_type, x: r.horizontal_in, y: r.vertical_in, note: `${fixed(r.avg_mph, 1)}mph` })) }));
+    fill($("move-table"), [["구종", (r) => named(r.pitch_type), "l"], ["투구 수", (r) => r.pitches.toLocaleString()], ["평균 구속(mph)", (r) => fixed(r.avg_mph, 1)], ["10~90% 구간", (r) => `${fixed(r.p10_mph, 1)}–${fixed(r.p90_mph, 1)}`], ["가로(인치)", (r) => fixed(r.horizontal_in, 1)], ["세로(인치)", (r) => fixed(r.vertical_in, 1)]], rows);
+  };
+});
+
+bind(["season"], "count", async () => {
+  const rows = await get(`/analysis/counts?season=${$("season").value}`);
+  return () => {
+    const keys = [...new Set(rows.map((r) => `${r.balls}-${r.strikes}`))];
+    const pct = (k, kind) => rows.find((r) => `${r.balls}-${r.strikes}` === k && r.kind === kind)?.pct ?? 0;
+    fill($("count"), [["카운트", (k) => k, "l"], ["", (k) => el("div", { class: "stack", "aria-hidden": "true" }, ...KINDS.map(([kind, , c]) => el("i", { style: `flex:${pct(k, kind)} 0 0;background:${c}` }))), "l wide"],
+      ["빠른 공", (k) => `${fixed(pct(k, "fast"), 1)}%`], ["휘는 공", (k) => `${fixed(pct(k, "breaking"), 1)}%`], ["느린 공", (k) => `${fixed(pct(k, "offspeed"), 1)}%`]], keys);
+  };
+});
+
+bind(["season"], "mix", async () => {
+  const rows = (await get(`/statcast/pitch-mix?season=${$("season").value}`)).filter((r) => r.usage_pct >= 0.5), max = Math.max(...rows.map((r) => r.usage_pct));
+  return () => fill($("mix"), [["구종", (r) => named(r.pitch_type), "l"], ["", (r) => { const i = document.createElement("i"); i.style.width = `${100 * r.usage_pct / max}%`; return i; }, "bar"],
+    ["구사율", (r) => `${fixed(r.usage_pct, 1)}%`], ["투구 수", (r) => r.pitches.toLocaleString()], ["평균 구속(mph)", (r) => fixed(r.avg_mph, 1)], ["평균 회전수", (r) => fixed(r.avg_rpm, 0)]], rows);
+});
+
+get("/teams").then((teams) => {
+  const latest = new Map(teams.map((t) => [t.franchise_id, t]));
+  [...latest.values()].sort((a, b) => b.last_season - a.last_season || a.franchise_id - b.franchise_id).forEach((t) => $("team").add(new Option(t.name, t.franchise_id)));
+  bind(["team"], "flow", async () => {
+    const rows = await get(`/franchises/${$("team").value}/seasons`);
+    return () => {
+      const xs = Array.from({ length: rows.at(-1).season - rows[0].season + 1 }, (_, i) => rows[0].season + i), by = new Map(rows.map((r) => [r.season, r]));
+      $("flow").replaceChildren(...[["정규시즌 순위", "regular_rank", 0, true], ["장타율", "slg", 3], ["평균자책점", "era", 2]].map(([title, k, d, invert]) => lineChart({
+        title, xs, xLabel: (x) => `${x}년 ${by.get(x)?.team ?? ""}`, invert, ...(invert ? { min: 0.6, max: 10.4, at: [1, 4, 7, 10] } : {}), format: (v) => v.toFixed(d), series: [{ name: title, color: "var(--s1)", values: xs.map((x) => by.get(x)?.[k] ?? null), mark: "line" }] })));
+      fill($("flow-table"), [["시즌", (r) => r.season], ["팀", (r) => r.team, "l"], ["순위", (r) => r.regular_rank], ["장타율", (r) => fixed(r.slg, 3)], ["평균자책점", (r) => fixed(r.era, 2)]], rows);
+    };
+  });
+}).catch(() => { $("flow").textContent = "불러오지 못했습니다."; });
+
+bind(["year"], "standings", async () => {
+  const rows = await get(`/seasons/${$("year").value}/standings`);
+  return () => fill($("standings"), [["순위", (r) => r.regular_rank], ["팀", (r) => r.team, "l"], ["타율", (r) => fixed(r.avg, 3)], ["장타율", (r) => fixed(r.slg, 3)], ["홈런", (r) => r.hr], ["도루", (r) => r.sb], ["평균자책점", (r) => fixed(r.era, 2)], ["WHIP", (r) => fixed(r.whip, 2)]], rows);
+});
+</script>
+</body>
+</html>

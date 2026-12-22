@@ -1,137 +1,87 @@
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>경기 준비 (가상 데이터) · KBO DB</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/site.css">
-</head>
-<body>
-<main>
-  <nav aria-label="화면"><a href="/">운영 현황</a><a href="/matchup" aria-current="page">경기 준비</a><a href="/pipeline">개선 기록</a><a href="/analysis">분석</a><a href="/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
-  <h1>경기 준비</h1>
-  <p>다음 상대의 선발 투수와 두 팀 불펜을 경기 날 아침에 확인하는 화면입니다. 코치와 전력분석 담당자가 본다고 가정했습니다.</p>
-
-  <div class="stick">
-    <p><b>가상 데이터</b> 선수와 경기는 모두 만든 것입니다</p>
-    <div class="choose" id="games" role="group" aria-label="경기"></div>
+<h1 class="sr">경기 준비</h1>
+<div class="bar">
+  <div class="wrap"><div class="pick" id="games" role="group" aria-label="경기"></div><p><b class="virtual">가상 데이터</b><span>선수와 경기는 모두 만든 것입니다</span></p></div>
+</div>
+<section class="brief" aria-labelledby="starter-title">
+  <div class="wrap">
+    <div>
+      <p class="role">상대 선발</p>
+      <h2 id="starter-title" aria-live="polite">불러오는 중</h2>
+      <p id="starter-about"></p>
+      <ul id="notes"></ul>
+    </div>
+    <div class="pens" id="brief-pens"></div>
   </div>
+</section>
 
-  <section aria-labelledby="starter-title">
-    <h2 id="starter-title" aria-live="polite">상대 선발</h2>
-    <p id="starter-about"></p>
-    <div class="pair">
-      <div>
-        <h3>핵심</h3>
-        <ul class="points" id="notes"></ul>
-      </div>
-      <div>
-        <h3>구종</h3>
-        <div class="scroll"><table id="arsenal"></table></div>
-      </div>
-    </div>
-    <h3 class="next">최근 5경기</h3>
-    <p class="hint">구속 그래프의 점선은 이번 시즌 등판의 평균입니다.</p>
-    <div class="charts" id="recent"></div>
-    <details><summary>표로 보기</summary><div class="scroll"><table id="recent-table"></table></div></details>
-
-    <div class="sub-head"><h3>타석별로 보기</h3><div class="choose" id="stands" role="group" aria-label="타석"></div></div>
-    <div class="pair">
-      <div>
-        <h3>볼카운트별 구종</h3>
-        <p class="hint" id="counts-about"></p>
-        <div class="scroll"><table class="shade" id="counts"></table></div>
-      </div>
-      <div>
-        <h3>들어온 위치</h3>
-        <p class="hint">포수가 보는 방향이고 단위는 cm입니다. 네모는 평균적인 스트라이크존입니다.</p>
-        <div class="filters"><label>구종 <select id="pitch"></select></label></div>
-        <div class="charts" id="where"></div>
-        <details><summary>표로 보기</summary><div class="scroll"><table id="where-table"></table></div></details>
-      </div>
-    </div>
+<div class="wrap desk">
+  <section class="sheet" aria-labelledby="arsenal-title">
+    <h2 id="arsenal-title">무엇을 던지나</h2>
+    <div class="scroll"><table id="arsenal"></table></div>
+    <p class="fine">헛스윙률은 타자가 휘두른 공 가운데 맞지 않은 비율입니다. 구속은 MLB 평균을 바탕으로 만들어 KBO보다 빠른 편입니다. <a href="/about#virtual">가상 데이터를 만든 방법</a></p>
+  </section>
+  <section class="sheet" aria-labelledby="recent-title">
+    <h2 id="recent-title">최근 5경기</h2>
+    <div id="recent"></div>
+    <p class="fine">점선은 이번 시즌 등판의 평균입니다.</p>
+    <div class="scroll"><table id="recent-table"></table></div>
   </section>
 
-  <section aria-labelledby="pen-title">
-    <div class="sub-head"><h2 id="pen-title">불펜 상태</h2><div class="choose" id="teams" role="group" aria-label="팀"></div></div>
-    <p>경기 날 아침 기준입니다. 숫자는 그날 경기에서 던진 공의 수이고, 최근 3일 동안 많이 던진 순서입니다.</p>
-    <div class="scroll" id="pen-box" tabindex="0" role="region" aria-label="불펜 투수별 최근 7일 투구 수"><table class="shade pen" id="pen"></table></div>
-    <p class="hint" id="rules"></p>
+  <div class="desk-head"><h2>타석별로 보기</h2><div class="pick" id="stands" role="group" aria-label="타석"></div></div>
+  <section class="sheet" aria-labelledby="where-title">
+    <h3 id="where-title">어디로 오나</h3>
+    <div class="pick wrapped" id="pitches" role="group" aria-label="구종"></div>
+    <div id="where"></div>
+    <p class="fine">포수가 보는 방향이고 단위는 cm입니다. 네모는 평균적인 스트라이크존이고, 색이 뚜렷할수록 많이 들어온 곳입니다.</p>
+    <details><summary>표로 보기</summary><table id="where-table"></table></details>
+  </section>
+  <section class="sheet" aria-labelledby="counts-title">
+    <h3 id="counts-title">볼카운트마다 무엇을 던지나</h3>
+    <div class="scroll"><table class="shade" id="counts"></table></div>
+    <p class="fine" id="counts-about"></p>
   </section>
 
-  <section>
-    <h2>이 데이터를 만든 방법</h2>
-    <p>MLB 2026 정규시즌의 리그 평균에 투수마다 다른 성향을 주고, 볼카운트에 따라 공을 하나씩 만들었습니다. 그래서 구속은 KBO보다 빠른 편입니다. 만든 투구는 실제 데이터와 같은 적재, 품질 검사, 요약, SQL을 거쳤고, 처음에 정한 성향이 이 화면의 숫자로 다시 나오는지 확인했습니다. <a href="https://github.com/jwhyeon0415/kbo-db/blob/main/reports/matchup.md">확인 결과</a></p>
-    <p>실제 구단에서 쓰려면 불펜에서 몸만 푼 공, 선수의 몸 상태, 상대 타선 기록이 더 필요합니다.</p>
-  </section>
-</main>
+  <div class="desk-head" id="pen"><h2>불펜 상태</h2><p>경기 날 아침 기준, 최근 3일 동안 많이 던진 순서</p></div>
+  <section class="sheet" aria-labelledby="ours-title"><h3 id="ours-title">우리 팀</h3><div id="ours"></div></section>
+  <section class="sheet" aria-labelledby="theirs-title"><h3 id="theirs-title">상대 팀</h3><div id="theirs"></div></section>
+  <p class="fine rules" id="rules"></p>
+</div>
+
 <script src="/charts.js"></script>
+<script src="/app.js"></script>
 <script>
-const PITCH = { FF: "포심", SI: "싱커", FC: "커터", SL: "슬라이더", ST: "스위퍼", CU: "커브", CH: "체인지업", FS: "스플리터" };
-const HAND = { R: "우투", L: "좌투" };
-const sorry = "불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.";
 const asked = new URLSearchParams(location.search);
-const state = { game: "1", stand: "L", team: "ours" };
-const shade = (v, top) => `background:color-mix(in oklab, var(--s1) ${Math.round(45 * Math.min(1, v / top))}%, transparent)`;
+const allowed = (key, values) => (values.includes(asked.get(key)) ? asked.get(key) : values[0]);
+const state = { game: allowed("game", ["1", "2", "3"]), stand: allowed("stand", ["L", "R"]) };
+const save = () => history.replaceState(null, "", `?${new URLSearchParams(state)}${location.hash}`);
+const shade = (v) => `background:color-mix(in oklab, var(--s1) ${Math.round(45 * Math.min(1, v / 80))}%, transparent)`;
+let starter, pitch;
 
-// 하나만 고르는 버튼 묶음. 고른 값은 주소에도 남겨 그대로 다시 열 수 있다
-function choices(id, key, options, draw) {
-  if (options.some(([v]) => v === asked.get(key))) state[key] = asked.get(key);
-  const buttons = options.map(([value, name]) => el("button", { type: "button", "data-value": value }, name));
-  const mark = () => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === state[key])));
-  buttons.forEach((b) => b.addEventListener("click", () => {
-    if (state[key] === b.dataset.value) return;
-    state[key] = b.dataset.value;
-    mark();
-    history.replaceState(null, "", `?${new URLSearchParams(state)}`);
-    draw();
-  }));
-  mark();
-  $(id).replaceChildren(...buttons);
-}
-
-// 늦게 온 응답이 새 화면을 덮지 않게 마지막 요청만 그린다
-function latest(load, targets, failed = () => {}) {
-  let last = 0;
-  return async () => {
-    const now = ++last;
-    try { const put = await load(); if (now === last) put(); }
-    catch (e) {
-      console.error(e);
-      if (now !== last) return;
-      targets.forEach((id, i) => $(id).replaceChildren(...(i ? [] : [sorry])));
-      failed();
-    }
-  };
-}
-
-let starter;
 const drawWhere = latest(async () => {
-  const kind = $("pitch").value, side = state.stand === "L" ? "좌타자" : "우타자";
-  const rows = await get(`/matchup/locations?game=${starter.game}&stand=${state.stand}&pitch_type=${kind}`);
+  const stand = state.stand, kind = pitch, s = starter;
+  const rows = await get(`/matchup/locations?game=${s.game}&stand=${stand}&pitch_type=${kind}`);
   return () => {
-    const total = starter.arsenal.find((r) => r.stand === state.stand && r.pitch_type === kind).pitches;
-    $("where").replaceChildren(heatmap({ title: `${side}에게 던진 ${PITCH[kind]} ${total}구${total < starter.small ? " (공이 적어 참고만)" : ""}`, rows, grid: CENTIMETERS }));
+    const total = s.arsenal.find((r) => r.stand === stand && r.pitch_type === kind).pitches;
+    $("where").replaceChildren(zone(`${SIDE[stand]}에게 던진 ${PITCH[kind]} ${total}구${total < s.small ? " (공이 적어 참고만)" : ""}`, rows));
     fill($("where-table"), [["가로(cm)", (r) => `${r.x * 15}~${(r.x + 1) * 15}`], ["높이(cm)", (r) => `${r.z * 15}~${(r.z + 1) * 15}`], ["비율 (상위 15칸)", (r) => `${fixed(r.pct, 1)}%`], ["투구 수", (r) => r.pitches]], [...rows].sort((a, b) => b.pct - a.pct).slice(0, 15));
   };
-}, ["where", "where-table"]);
+}, () => { $("where").replaceChildren(sorry); $("where-table").replaceChildren(); });
 
 function drawStand() {
   if (String(starter?.game) !== state.game) return;  // 아직 불러오는 중이면 도착한 뒤 고른 타석으로 그린다
   const all = starter.arsenal.filter((r) => r.stand === "전체").map((r) => r.pitch_type), rows = starter.counts.filter((r) => r.stand === state.stand);
   const keys = [...new Set(rows.map((r) => `${r.balls}-${r.strikes}`))];
   const row = (k, t) => rows.find((r) => `${r.balls}-${r.strikes}` === k && (!t || r.pitch_type === t));
-  fill($("counts"), [["카운트", (k) => k, "l"], ...all.map((t) => [PITCH[t], (k) => `${fixed(row(k, t)?.usage_pct ?? 0, 0)}%`]), ["투구 수", (k) => row(k).count_pitches]], keys);
+  fill($("counts"), [["볼-스트라이크", (k) => k, "l"], ...all.map((t) => [PITCH[t], (k) => `${fixed(row(k, t)?.usage_pct ?? 0, 0)}%`]), ["투구 수", (k) => row(k).count_pitches]], keys);
   keys.forEach((k, i) => {
     const tr = $("counts").rows[i + 1], few = row(k).count_pitches < starter.small;
     tr.classList.toggle("few", few);
-    if (!few) all.forEach((t, j) => { tr.cells[j + 1].style = shade(row(k, t)?.usage_pct ?? 0, 80); });
+    if (!few) all.forEach((t, j) => { tr.cells[j + 1].style = shade(row(k, t)?.usage_pct ?? 0); });
   });
-  $("counts-about").textContent = `카운트는 볼-스트라이크 순서입니다. 투구가 ${starter.small}개보다 적은 줄은 비율이 크게 흔들려 흐리게 표시합니다.`;
-  const before = $("pitch").value, thrown = starter.arsenal.filter((r) => r.stand === state.stand).map((r) => r.pitch_type);
-  $("pitch").replaceChildren(...thrown.map((t) => new Option(PITCH[t], t)));
-  if (thrown.includes(before)) $("pitch").value = before;
+  $("counts-about").textContent = `투구가 ${starter.small}개보다 적은 줄은 비율이 크게 흔들려 흐리게 표시합니다.`;
+  const kinds = starter.arsenal.filter((r) => r.stand === state.stand).map((r) => [r.pitch_type, PITCH[r.pitch_type]]);
+  if (!kinds.some(([k]) => k === pitch)) pitch = kinds[0][0];
+  choices($("pitches"), kinds, pitch, (v) => { pitch = v; drawWhere(); });
   drawWhere();
 }
 
@@ -139,47 +89,47 @@ const drawStarter = latest(async () => {
   const s = await get(`/matchup/starter?game=${state.game}`);
   return () => {
     starter = s;
-    $("starter-title").textContent = `상대 선발: ${s.starter} (${HAND[s.throws]})`;
-    $("starter-about").textContent = `이번 시즌 ${s.starts}경기, ${s.pitches.toLocaleString()}구. 경기 전날까지의 기록입니다.`;
+    $("starter-title").textContent = `${s.starter}, ${HAND[s.throws]}`;
+    $("starter-about").textContent = `이번 시즌 ${s.starts}경기에서 ${s.pitches.toLocaleString()}구를 던졌습니다. 경기 전날까지의 기록입니다.`;
     $("notes").replaceChildren(...s.notes.map((t) => el("li", {}, t)));
-    const side = (t, stand) => s.arsenal.find((r) => r.stand === stand && r.pitch_type === t)?.usage_pct ?? 0;
-    const all = s.arsenal.filter((r) => r.stand === "전체");
-    fill($("arsenal"), [["구종", (r) => PITCH[r.pitch_type], "l"], ["구사율", (r) => `${fixed(r.usage_pct, 0)}%`], ["좌타자", (r) => `${fixed(side(r.pitch_type, "L"), 0)}%`], ["우타자", (r) => `${fixed(side(r.pitch_type, "R"), 0)}%`],
+    const side = (t, stand) => `${fixed(s.arsenal.find((r) => r.stand === stand && r.pitch_type === t)?.usage_pct ?? 0, 0)}%`;
+    const all = s.arsenal.filter((r) => r.stand === "전체"), top = all[0].usage_pct;
+    fill($("arsenal"), [["구종", (r) => PITCH[r.pitch_type], "l"], ["구사율", (r) => el("span", { class: "use", style: `--w:${r.usage_pct / top}` }, `${fixed(r.usage_pct, 0)}%`), "l"], ["좌타자", (r) => side(r.pitch_type, "L")], ["우타자", (r) => side(r.pitch_type, "R")],
       ["구속(km/h)", (r) => fixed(r.avg_kmh, 1)], ["헛스윙률", (r) => `${fixed(r.whiff_pct, 0)}%`], ["투구 수", (r) => r.pitches]], all);
     all.forEach((r, i) => { if (r.swings < s.small) $("arsenal").rows[i + 1].cells[5].classList.add("few"); });
     const five = s.recent.slice(0, 5).reverse(), xs = five.map((r) => (r.starts_ago === 1 ? "직전" : `${r.starts_ago}경기 전`));
     const known = s.recent.filter((r) => r.avg_kmh !== null), mean = known.reduce((a, r) => a + r.avg_kmh, 0) / known.length, name = PITCH[five[0].pitch_type];
     $("recent").replaceChildren(
       lineChart({ title: `${name} 평균 구속(km/h)`, xs, xLabel: (x) => x, format: (v) => v.toFixed(1), min: Math.min(mean - 4, ...five.map((r) => r.avg_kmh ?? mean)) - 0.5, max: Math.max(mean + 4, ...five.map((r) => r.avg_kmh ?? mean)) + 0.5,
-        series: [{ name: "그날 평균", color: "var(--s1)", values: five.map((r) => r.avg_kmh), mark: "both" }, { name: "시즌 등판 평균", color: "var(--sub)", values: five.map(() => mean), mark: "line", dash: "4 4" }] }),
-      lineChart({ title: "투구 수", xs, xLabel: (x) => x, format: (v) => v.toFixed(0), min: 0, max: 120, at: [0, 40, 80, 120], series: [{ name: "투구 수", color: "var(--s1)", values: five.map((r) => r.pitches), mark: "both" }] }));
-    fill($("recent-table"), [["등판", (r) => (r.starts_ago === 1 ? "직전" : `${r.starts_ago}경기 전`), "l"], [`${name} 구속(km/h)`, (r) => fixed(r.avg_kmh, 1)], ["투구 수", (r) => r.pitches]], s.recent.slice(0, 5));
+        series: [{ name: "그날 평균", color: "var(--s1)", values: five.map((r) => r.avg_kmh), mark: "both" }, { name: "시즌 등판 평균", color: "var(--sub)", values: five.map(() => mean), mark: "line", dash: "4 4" }] }));
+    fill($("recent-table"), [["등판", (r) => r[0], "l"], ...xs.map((x, i) => [x, (r) => r[1][i]])], [["구속(km/h)", five.map((r) => fixed(r.avg_kmh, 1))], ["투구 수", five.map((r) => r.pitches)]]);
     drawStand();
   };
-}, ["starter-about", "notes", "arsenal", "recent", "recent-table", "counts", "where", "where-table"], () => { $("starter-title").textContent = "상대 선발"; });
+}, () => {
+  starter = undefined;
+  $("starter-title").textContent = "상대 선발";
+  $("starter-about").textContent = sorry;
+  for (const id of ["notes", "arsenal", "recent", "recent-table", "counts", "pitches", "where", "where-table"]) $(id).replaceChildren();
+});
 
-const drawPen = latest(async () => {
-  const { rules, played, pitchers } = await get(`/matchup/bullpen?game=${state.game}&team=${state.team}`);
+const TEAMS = { ours: "우리 팀", theirs: "상대 팀" };
+const drawPens = latest(async () => {
+  const pens = await Promise.all(Object.keys(TEAMS).map(async (team) => [team, await get(`/matchup/bullpen?game=${state.game}&team=${team}`)]));
   return () => {
-    const tag = (r) => el("span", {}, el("span", { class: `state ${{ "많이 던짐": "had", "확인": "look", "여유": "calm" }[r.status]}` }, r.status), r.reason ? el("small", {}, r.reason) : "");
-    const days = played.map((_, i) => [i === 6 ? "어제" : `${7 - i}일 전`, (r) => (r.days[i] ? r.days[i] : played[i] ? "–" : ""), i ? "" : "edge"]);
-    fill($("pen"), [["투수", (r) => el("span", {}, r.name, el("small", {}, HAND[r.throws])), "l"], ["상태", tag, "l"], ...days,
-      ["3일 합", (r) => r.pitches_3d, "edge"], ["7일 합", (r) => r.pitches_7d], ["연투", (r) => (r.days_in_row > 1 ? `${r.days_in_row}일` : "–")], ["쉰 날", (r) => (r.rest_days === null ? "7일 이상" : `${r.rest_days}일`)]], pitchers);
-    const table = $("pen");
-    played.forEach((yes, i) => {
-      if (!yes) table.rows[0].cells[i + 2].append(el("small", {}, "경기 없음"));
-      pitchers.forEach((r, k) => { const td = table.rows[k + 1].cells[i + 2]; if (r.days[i]) td.style = shade(r.days[i], 40); else td.classList.add(yes ? "zero" : "off"); });
-    });
-    $("rules").textContent = `상태를 나누는 기준은 예시입니다. 많이 던짐: 어제까지 ${rules.heavy_row}일 이상 연투했거나 3일 합 ${rules.heavy_3d}구 이상. 확인: 어제 던졌거나 3일 합 ${rules.check_3d}구 이상. 투구 수만으로 피로나 부상 위험을 알 수는 없고, 등판 여부는 코칭스태프가 정합니다.`;
+    $("brief-pens").replaceChildren(...pens.map(([team, { pitchers }]) => el("div", {}, el("h3", {}, `${TEAMS[team]} 불펜`),
+      el("dl", {}, ...Object.entries(TONE).flatMap(([status, tone]) => {
+        const who = pitchers.filter((r) => r.status === status);
+        return [el("dt", {}, el("span", { class: `tag ${tone}` }, status)), el("dd", {}, el("b", {}, `${who.length}명`), who.length ? el("small", {}, `가상 불펜 ${who.map((r) => r.name.replace("가상 불펜 ", "")).join(", ")}`) : "")];
+      })))), el("a", { class: "link", href: "#pen" }, "투수별로 보기"));
+    for (const [team, { played, pitchers }] of pens) $(team).replaceChildren(armHead(), el("ul", { class: "arms" }, ...pitchers.map((r) => arm(r, played))));
+    const { rules } = pens[0][1];
+    $("rules").textContent = `칸 안의 숫자는 그날 던진 공의 수이고, 빗금은 경기가 없던 날입니다. 상태를 나누는 기준은 예시입니다. 많이 던짐: 어제까지 ${rules.heavy_row}일 이상 연투했거나 3일 합 ${rules.heavy_3d}구 이상. 확인: 어제 던졌거나 3일 합 ${rules.check_3d}구 이상. 투구 수만으로 피로나 부상 위험을 알 수는 없고, 등판 여부는 코칭스태프가 정합니다.`;
   };
-}, ["pen", "rules"]);
+}, () => { $("brief-pens").replaceChildren(sorry); for (const id of ["ours", "theirs", "rules"]) $(id).replaceChildren(sorry); });
 
-$("pitch").addEventListener("change", drawWhere);
-choices("stands", "stand", [["L", "좌타자"], ["R", "우타자"]], drawStand);
-choices("teams", "team", [["ours", "우리 팀"], ["theirs", "상대 팀"]], drawPen);
-choices("games", "game", [["1", "1차전"], ["2", "2차전"], ["3", "3차전"]], () => { drawStarter(); drawPen(); });
+choices($("games"), GAMES, state.game, (v) => { state.game = v; save(); drawStarter(); drawPens(); });
+choices($("stands"), Object.entries(SIDE), state.stand, (v) => { state.stand = v; save(); drawStand(); });
 drawStarter();
-drawPen();
+// 자료가 들어와 길이가 정해진 뒤에 주소의 #pen 자리로 옮긴다
+drawPens().then(() => { if (location.hash === "#pen") requestAnimationFrame(() => $("pen").scrollIntoView()); });
 </script>
-</body>
-</html>

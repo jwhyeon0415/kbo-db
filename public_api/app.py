@@ -4,15 +4,16 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path as File
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
-from fastapi import FastAPI, HTTPException, Path, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 HERE = File(__file__).parent
 app = FastAPI(
     title="KBO DB 공개 API",
     description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과, 가상 선수로 만든 경기 준비 자료. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
-    version="0.3.0",
+    version="0.4.0",
 )
 
 
@@ -54,17 +55,47 @@ def found(rows: list[dict]) -> list[dict]:
     return rows
 
 
-@app.get("/", include_in_schema=False)
-def home() -> FileResponse:
-    return FileResponse(HERE / "index.html")
+# 서비스 화면의 제목. 본문은 {이름}.html, 메뉴와 하단은 layout.html에 있다
+TITLES = {
+    "index": "덕아웃 노트",
+    "matchup": "경기 준비 (가상 데이터) - 덕아웃 노트",
+    "ops": "데이터 운영 - 덕아웃 노트",
+    "analysis": "분석 - 덕아웃 노트",
+    "about": "프로젝트 소개 - 덕아웃 노트",
+}
+
+
+def screen(name: str) -> HTMLResponse:
+    layout, body = (((HERE / f"{f}.html").read_text(encoding="utf-8")) for f in ("layout", name))
+    layout = layout.replace(f'data-nav="{name}"', 'aria-current="page"').replace("{{title}}", TITLES[name])
+    return HTMLResponse(layout.replace("{{body}}", body))
+
+
+@app.get("/", include_in_schema=False, response_model=None)
+def home(day: str | None = None) -> HTMLResponse | RedirectResponse:
+    """홈. 운영 현황이 첫 화면이던 때의 날짜 링크(/?day=...)는 데이터 운영의 같은 날짜로 보낸다."""
+    return screen("index") if day is None else RedirectResponse(f"/ops?{urlencode({'day': day})}")
+
+
+@app.get("/dev", include_in_schema=False)
+def dev_home() -> FileResponse:
+    return FileResponse(HERE / "dev-index.html")
+
+
+@app.get("/dev/{page}", include_in_schema=False)
+def dev(page: Literal["matchup", "pipeline", "analysis", "viz2022"]) -> FileResponse:
+    return FileResponse(HERE / f"dev-{page}.html")
+
+
+TYPES = {"css": "text/css", "js": "text/javascript", "woff2": "font/woff2"}
 
 
 @app.get("/{name}.{kind}", include_in_schema=False)
-def asset(name: Literal["site", "charts"], kind: Literal["css", "js"]) -> FileResponse:
+def asset(name: Literal["site", "charts", "app", "display"], kind: Literal["css", "js", "woff2"]) -> FileResponse:
     path = HERE / f"{name}.{kind}"
     if not path.exists():
         raise HTTPException(404, "없는 파일입니다")
-    return FileResponse(path)
+    return FileResponse(path, media_type=TYPES[kind])
 
 
 @app.get("/health")
@@ -244,6 +275,14 @@ def quality() -> list[dict]:
     return query("SELECT * FROM quality")
 
 
-@app.get("/{page}", include_in_schema=False)
-def page(page: Literal["matchup", "pipeline", "analysis", "viz2022"]) -> FileResponse:
-    return FileResponse(HERE / f"{page}.html")
+# 개발 기록에만 남긴 화면의 예전 주소
+MOVED = {"pipeline": "/dev/pipeline", "viz2022": "/dev/viz2022"}
+
+
+@app.get("/{page}", include_in_schema=False, response_model=None)
+def page(
+    request: Request, page: Literal["matchup", "ops", "analysis", "about", "pipeline", "viz2022"]
+) -> HTMLResponse | RedirectResponse:
+    if page not in MOVED:
+        return screen(page)
+    return RedirectResponse(MOVED[page] + (f"?{request.url.query}" if request.url.query else ""))

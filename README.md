@@ -2,7 +2,7 @@
 
 KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인.
 
-**[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[방법 비교](https://kbo-db.vercel.app/pipeline)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[2022년 시각화](https://kbo-db.vercel.app/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
+**[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[데이터 운영](https://kbo-db.vercel.app/ops)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[방법 비교](https://kbo-db.vercel.app/dev/pipeline)** · **[2022년 시각화](https://kbo-db.vercel.app/dev/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
 
 2022년에 분석용으로 모아 둔 엑셀 파일은 같은 자료가 여러 벌이고 군데군데 틀려 있었다. 이 저장소는 그 파일을 골라내고, 표준화하고, 검사해서 관계형 DB로 옮긴다. 같은 구조로 하루 단위로 쌓이는 투구 추적 데이터도 수집·적재한다.
 
@@ -76,7 +76,7 @@ flowchart LR
 
 장애는 미리 정한 7종류이고 업체 B의 오차도 직접 넣은 것이라, 처음 보는 문제나 실제 장비에서도 같은 결과가 나온다는 뜻은 아니다.
 
-[공개 화면](https://kbo-db.vercel.app)에서 14일을 하루씩 볼 수 있다. 날짜를 고르면 단계별 실행 횟수와 그날 장애의 감지, 영향, 조치가 나온다. 예: [단위가 바뀐 9월 19일](https://kbo-db.vercel.app/?day=2026-09-19). 화면의 시각은 시애틀 현지 시각이다.
+[데이터 운영 화면](https://kbo-db.vercel.app/ops)에서 14일을 하루씩 볼 수 있다. 날짜를 고르면 단계별 실행 횟수와 그날 장애의 감지, 영향, 조치가 나온다. 예: [단위가 바뀐 9월 19일](https://kbo-db.vercel.app/ops?day=2026-09-19). 화면의 시각은 시애틀 현지 시각이다.
 
 기록: [14일 시연](reports/scenario_demo.md) · [시즌 전체 재현](reports/scenario_season.md) · [현업 요청 3건](docs/requests.md) · [운영 안내서](docs/operations.md)
 
@@ -233,6 +233,8 @@ KBO 적재(`python -m kbo_db.kbo.load`)는 공개하지 않은 원본이 `data/r
 uvicorn app:app --app-dir public_api
 ```
 
+서비스 화면은 `layout.html`에 본문(`index`, `matchup`, `ops`, `analysis`, `about`)을 넣어 만든다. 먼저 만든 화면은 `dev-*.html`이고 [개발 기록](https://kbo-db.vercel.app/dev)에서 볼 수 있다. 제목 글꼴은 Black Han Sans에서 쓰는 글자만 추렸다([OFL](public_api/display-OFL.txt)).
+
 Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 때 이 저장소의 고정된 커밋에서 `public_api`를 받아 해시를 확인한다.
 
 ## 분석 쿼리
@@ -255,7 +257,7 @@ Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 
 
 ## 테스트
 
-180개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
+187개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
 
 - **오류 주입**: 잘못된 값을 일부러 넣어 규칙마다 걸리는지, 나머지 행은 적재되는지
 - **멱등성**: 두 번 적재해도 그대로인지, 고친 행과 사라진 행이 반영되는지

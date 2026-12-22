@@ -44,13 +44,43 @@ def test_public_endpoints(client):
         mix = client.get("/statcast/pitch-mix", params={"season": season}).json()
         assert sum(r["usage_pct"] for r in mix) == pytest.approx(100, abs=0.5)
     assert client.get("/quality").json()
-    for path in ("/", "/matchup", "/pipeline", "/analysis", "/viz2022"):
-        page = client.get(path)
-        assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
     assert client.get("/없는화면").status_code in (404, 422)
     assert client.get("/seasons/1900/standings").status_code == 404
     assert client.get("/players/1").status_code == 404
     assert "max-age=0, s-maxage" in client.get("/teams").headers["cache-control"]
+
+
+def test_service_pages_share_one_layout(client):
+    for path in ("/", "/matchup", "/ops", "/analysis", "/about"):
+        page = client.get(path)
+        assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
+        assert "{{" not in page.text and 'href="/dev"' in page.text
+    for path, kind in (("/app.css", "text/css"), ("/app.js", "text/javascript"), ("/display.woff2", "font/woff2")):
+        assert client.get(path).headers["content-type"].startswith(kind)
+    assert client.get("/display.css").status_code == 404
+
+
+def test_first_version_stays_as_development_record(client):
+    for path in ("/dev", "/dev/matchup", "/dev/pipeline", "/dev/analysis", "/dev/viz2022"):
+        page = client.get(path)
+        assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
+        assert "개발 기록</title>" in page.text and '<a href="/">서비스 화면으로 돌아가기</a>' in page.text
+        assert not re.findall(r'href="/(?:matchup|pipeline|analysis|viz2022)"', page.text)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("/?day=2026-09-20", "/ops?day=2026-09-20"),
+        ("/?day=//example.com", "/ops?day=%2F%2Fexample.com"),
+        ("/pipeline", "/dev/pipeline"),
+        ("/viz2022?view=team&team=두산", "/dev/viz2022?view=team&team=%EB%91%90%EC%82%B0"),
+    ],
+)
+def test_old_addresses_still_open(client, old, new):
+    answer = client.get(old, follow_redirects=False)
+    assert (answer.status_code, answer.headers["location"]) == (307, new)
+    assert client.get(old).status_code == 200
 
 
 def test_swagger_examples_can_be_run_as_they_are(client):
@@ -83,9 +113,10 @@ def test_operation_record_matches_the_reports(client):
     assert all(q["ok"] == (q["low"] <= q["value"] <= q["high"]) for q in client.get("/ops/quality").json())
 
 
-def test_dashboard_shows_every_step_in_its_real_order(client):
-    """첫 화면의 두 갈래(업체 A, 업체 B)에 모든 단계가 있고, 앞에 놓인 단계가 실제로 먼저 끝나야 하는 단계다."""
-    page = client.get("/").text
+@pytest.mark.parametrize("source", ["/dev", "/app.js"])
+def test_dashboard_shows_every_step_in_its_real_order(client, source):
+    """데이터 운영과 첫 버전의 두 갈래(업체 A, 업체 B)에 모든 단계가 있고, 앞에 놓인 단계가 실제로 먼저 끝나야 하는 단계다."""
+    page = client.get(source).text
     lanes = re.findall(r'\["업체 [AB]", \{(.+?)\}\]', page)
     shown = [re.findall(r"(\w+): \"", lane) for lane in lanes]
     needs = {s.name: s.needs for s in STEPS}
@@ -146,8 +177,11 @@ def test_matchup_has_only_virtual_pitchers(client):
         }
         names = {r[0] for t, c in named if t != "virtual_rules" for r in conn.execute(f"SELECT {c} FROM {t}")}
     assert names and all(re.fullmatch(r"가상 (선발|불펜) \d+", n) for n in names)
-    page = client.get("/matchup").text
-    assert "가상 데이터" in page and "가상 데이터" in page[page.index("<title>") : page.index("</title>")]
+    for path in ("/matchup", "/dev/matchup"):
+        page = client.get(path).text
+        body = page[page.index("<main") :]
+        assert "가상 데이터" in body and "가상 데이터" in page[page.index("<title>") : page.index("</title>")]
+    assert "가상 데이터" in client.get("/").text
 
 
 def test_matchup_matches_the_report(client):
