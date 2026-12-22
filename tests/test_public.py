@@ -1,13 +1,16 @@
 """공개용 API와 공개 범위. 저장소에 있는 public.sqlite를 그대로 검사하므로 PostgreSQL이 없어도 된다."""
 
 import importlib.util
+import json
 import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from kbo_db.config import ROOT
-from kbo_db.export_public import EXPORTS, export
+from kbo_db.experiments import EXPERIMENTS, compare
+from kbo_db.experiments_report import NOTES, markdown
+from kbo_db.export_public import EXPORTS, REPORT_TABLES, export
 
 DB = ROOT / "public_api" / "public.sqlite"
 spec = importlib.util.spec_from_file_location("public_app", ROOT / "public_api" / "app.py")
@@ -24,7 +27,7 @@ def test_public_file_has_only_team_level_tables():
     with sqlite3.connect(DB) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         columns = {c[1] for t in tables for c in conn.execute(f"PRAGMA table_info({t})")}
-    assert tables == set(EXPORTS) | {"viz2022"}
+    assert tables == set(EXPORTS) | REPORT_TABLES | {"viz2022"}
     assert not {c for c in columns if any(w in c for w in ("player", "pitcher_id", "batter", "mlbam"))}
 
 
@@ -38,10 +41,67 @@ def test_public_endpoints(client):
         mix = client.get("/statcast/pitch-mix", params={"season": season}).json()
         assert sum(r["usage_pct"] for r in mix) == pytest.approx(100, abs=0.5)
     assert client.get("/quality").json()
-    assert "KBO DB" in client.get("/").text
+    for path in ("/", "/pipeline", "/analysis", "/viz2022"):
+        page = client.get(path)
+        assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
+    assert client.get("/없는화면").status_code in (404, 422)
     assert client.get("/seasons/1900/standings").status_code == 404
     assert client.get("/players/1").status_code == 404
     assert "max-age=0, s-maxage" in client.get("/teams").headers["cache-control"]
+
+
+def test_operation_record_matches_the_reports(client):
+    summary = client.get("/ops/summary").json()
+    for mode in ("demo", "season"):
+        original = json.loads((ROOT / "reports" / f"scenario_{mode}.json").read_text())["summary"]
+        assert (summary[mode]["pitches"], summary[mode]["detected"]) == (original["pitches"], original["detected"])
+        assert summary[mode]["same_as_original"] == 1 and summary[mode]["false_alarms"] == 0
+    steps = client.get("/ops/steps").json()
+    assert len(steps) == 14 * 9 and {s["status"] for s in steps} == {"success", "skipped"}
+    assert {s["step"] for s in steps if s["status"] == "skipped"} <= {
+        "collect_b",
+        "load_b",
+        "check_b",
+        "link_b",
+        "report",
+    }
+    assert len(client.get("/ops/incidents").json()) == summary["demo"]["detected"]
+    assert all(q["ok"] == (q["low"] <= q["value"] <= q["high"]) for q in client.get("/ops/quality").json())
+
+
+def test_experiments(client):
+    rows = client.get("/experiments").json()
+    assert [r["name"] for r in rows] == list(EXPERIMENTS) == list(NOTES)
+    assert all(r["low"] <= r["median"] <= r["high"] for e in rows for r in e["results"] if r["unit"] == "s")
+    saved = json.loads((ROOT / "reports" / "experiments.json").read_text())
+    assert (ROOT / "reports" / "experiments.md").read_text() == markdown(saved)
+
+
+def test_experiment_stops_when_methods_disagree():
+    assert compare({"a": lambda: 1, "b": lambda: 1}, runs=2)["a"]["median"] >= 0
+    with pytest.raises(SystemExit):
+        compare({"a": lambda: 1, "b": lambda: 2}, runs=1)
+
+
+def test_analysis(client):
+    for season in (2024, 2025, 2026):
+        where = client.get("/analysis/locations", params={"season": season, "pitch_type": "FF"}).json()
+        assert 95 < sum(r["pct"] for r in where) <= 100.5
+        counts = client.get("/analysis/counts", params={"season": season}).json()
+        assert len({(r["balls"], r["strikes"]) for r in counts}) == 12
+        assert sum(r["pct"] for r in counts) == pytest.approx(1200, abs=1)
+        # 오른손 투수의 싱커는 포수가 볼 때 왼쪽(-)으로, 왼손은 오른쪽(+)으로 휜다
+        side = {
+            h: next(
+                r["horizontal_in"]
+                for r in client.get("/analysis/movement", params={"season": season, "p_throws": h}).json()
+                if r["pitch_type"] == "SI"
+            )
+            for h in "RL"
+        }
+        assert side["R"] < 0 < side["L"]
+    assert client.get("/analysis/locations", params={"season": 2026, "pitch_type": "ZZ"}).status_code == 404
+    assert client.get("/analysis/counts", params={"season": 2020}).status_code == 422
 
 
 def test_viz2022(client):

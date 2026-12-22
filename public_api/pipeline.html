@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개선 기록 · KBO DB</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<main>
+  <nav aria-label="화면"><a href="/">운영 현황</a><a href="/pipeline" aria-current="page">개선 기록</a><a href="/analysis">분석</a><a href="/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
+  <h1>파이프라인을 만드는 방법 7가지 비교</h1>
+  <p>같은 결과를 만드는 방법을 직접 재 보고 골랐습니다. 방법마다 최종 결과가 같은 것을 확인했고, 가장 빠른 방법을 고르지 않은 경우에는 이유를 적었습니다.</p>
+  <p id="setup"></p>
+  <div id="list" aria-live="polite"></div>
+</main>
+<script src="/charts.js"></script>
+<script>
+const PICK = { insert: ["COPY"], incremental: ["바뀐 날짜만"], workers: ["연결 1개", "연결 4개"], transform: ["SQL (COPY 후 집계)"], storage: ["csv.gz"], aggregate: ["요약 표", "바뀐 날짜만"], recover: ["실패한 단계부터"] };
+const show = (v, unit, top) => (unit === "MB" ? `${v.toFixed(1)}` : top >= 1 ? `${v.toFixed(2)}초` : `${(v * 1000).toFixed(top >= 0.1 ? 0 : 1)}ms`);
+get("/experiments").then((all) => {
+  $("setup").textContent = `측정 환경: ${all[0].machine}. 방법마다 ${all[0].runs}번 재서 중앙값과 최소–최대를 적었습니다. 막대는 표 안에서 가장 큰 값을 기준으로 한 길이이고, 짧을수록 좋습니다.`;
+  $("list").replaceChildren(...all.map((e) => {
+    const groups = [...new Set(e.results.map((r) => r.condition))].map((c) => {
+      const rows = e.results.filter((r) => r.condition === c), top = Math.max(...rows.map((r) => r.median));
+      const table = el("table", { class: "plot" });
+      fill(table, [[c, (r) => r.method + (PICK[e.name].includes(r.method) ? " ✓ 선택" : ""), "l name"],
+        ["", (r) => { const i = document.createElement("i"); i.style.width = `${Math.max(0.5, 100 * r.median / top)}%`; return i; }, "bar"],
+        [rows[0].unit === "MB" ? "크기(MB)" : "중앙값", (r) => show(r.median, r.unit, r.median)], ...(rows[0].unit === "MB" ? [] : [["최소–최대", (r) => `${show(r.low, r.unit, r.median).replace(/[^0-9.]+$/, "")}–${show(r.high, r.unit, r.median)}`]])], rows);
+      [...table.rows].slice(1).forEach((tr, i) => { if (PICK[e.name].includes(rows[i].method)) tr.className = "pick"; });
+      return el("div", { class: "scroll" }, table);
+    });
+    return el("section", {}, el("h2", {}, `${e.position}. ${e.question}`), el("p", {}, `${e.problem} ${e.how}`), ...groups,
+      el("p", {}, el("b", {}, "선택: "), e.choice), el("p", {}, el("b", {}, "선택이 바뀌는 조건: "), e.unless));
+  }));
+}).catch(() => { $("list").textContent = "불러오지 못했습니다."; });
+</script>
+</body>
+</html>

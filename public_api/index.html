@@ -3,58 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KBO DB</title>
+<title>운영 현황 · KBO DB</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 <main>
-  <nav aria-label="화면"><a href="/" aria-current="page">KBO DB</a><a href="/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
-  <h1>KBO DB</h1>
-  <p>KBO 시즌 기록과 MLB Statcast 투구 데이터를 PostgreSQL에 적재한 프로젝트의 공개용 조회 화면입니다. 팀·시즌 집계만 공개합니다.</p>
-  <section>
-    <h2>KBO 시즌 순위와 팀 집계</h2>
-    <label>시즌 <select id="season"></select></label>
-    <div class="scroll"><table id="standings" aria-live="polite"></table></div>
-    <p>타율·평균자책점은 소속 선수 기록의 합으로 계산해 시즌 중 이적이 있던 팀은 공식 기록과 조금 다를 수 있습니다.</p>
-  </section>
-  <section>
-    <h2>MLB 구종 구성</h2>
-    <label>시즌 <select id="mlb"></select></label>
-    <div class="scroll"><table id="mix" aria-live="polite"></table></div>
-  </section>
-  <section>
-    <h2>적재한 행 수</h2>
-    <div class="scroll"><table id="tables"></table></div>
-  </section>
+  <nav aria-label="화면"><a href="/" aria-current="page">운영 현황</a><a href="/pipeline">개선 기록</a><a href="/analysis">분석</a><a href="/viz2022">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
+  <h1>매일 실행 파이프라인의 운영 기록</h1>
+  <p>야구단에서 데이터를 맡았다고 가정하고, 지난 MLB 경기를 가상 일정으로 하루씩 다시 흘려보낸 기록입니다. 실제 구단의 데이터나 운영이 아닙니다. 업체 A는 실제 공개 투구 데이터, 업체 B는 직접 만든 합성 데이터입니다.</p>
+  <h2>2026 시즌 전체를 사람 개입 없이 실행한 결과</h2>
+  <div class="tiles" id="season" aria-live="polite"></div>
+  <p id="season-note"></p>
+  <h2>14일 시연: 날짜별 단계</h2>
+  <p>숫자는 그 단계를 실행한 횟수입니다. 2번 이상 실행한 칸에 색을 넣었습니다. –는 할 일이 없어 건너뛴 단계입니다(업체 B 구장에 경기가 없던 날, 시즌 마지막 날의 다음 상대 리포트). 14일 모두 끝까지 처리됐습니다.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="날짜별 단계 표"><table class="steps" id="steps"></table></div>
+  <h2>품질 지표</h2>
+  <p>매일 적재한 데이터를 직전 날짜들로 계산한 평소 범위와 비교합니다.</p>
+  <div class="charts" id="quality"></div>
+  <details><summary>표로 보기</summary><div class="scroll"><table id="quality-table"></table></div></details>
+  <h2>장애 기록</h2>
+  <p>미리 정한 날에 일부러 일으킨 7가지입니다. 시각은 가상 일정의 한국 시간입니다.</p>
+  <ul class="log" id="incidents"></ul>
+  <h2>적재한 행 수</h2>
+  <div class="scroll"><table id="tables"></table></div>
 </main>
 <script src="/charts.js"></script>
 <script>
-const PITCH = { FF: "포심", SI: "싱커", SL: "슬라이더", CH: "체인지업", FC: "커터", ST: "스위퍼", CU: "커브", FS: "스플리터", KC: "너클커브", SV: "슬러브", KN: "너클볼" };
+const STEPS = { collect_a: "A 수집", load_a: "A 적재", check_a: "A 검사", collect_b: "B 수집", load_b: "B 적재", check_b: "B 검사", link_b: "A·B 연결", summarize: "요약", report: "리포트" };
+const day = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const clock = (t) => new Intl.DateTimeFormat("ko", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(t.replace(" ", "T")));
+const n = (v) => v.toLocaleString();
+const failed = (id) => () => { $(id).textContent = "불러오지 못했습니다."; };
 
-function choices(select, from, to, show) {
-  for (let y = from; y >= to; y--) select.add(new Option(y, y));
-  const run = () => show(select.value).catch(() => { select.closest("section").querySelector("table").textContent = "불러오지 못했습니다."; });
-  select.addEventListener("change", run);
-  run();
-}
+get("/ops/summary").then(({ season: s }) => {
+  const tiles = [[`${s.days}일`, "빠짐없이 처리한 날짜"], [n(s.pitches), "적재한 투구"], [`${s.detected} / ${s.faults}`, "기록된 장애 / 일으킨 장애"],
+    [`${fixed(s.seconds_per_day, 1)}초`, "하루 처리 시간(중앙값)"], [`${fixed(100 * s.b_correct / s.b_linked, 1)}%`, "두 업체 투구 연결 정확도 (합성)"], [`${fixed(s.restore_seconds, 1)}초`, "백업 복구 시간"]];
+  $("season").replaceChildren(...tiles.map(([v, t]) => el("div", { class: "tile" }, el("b", {}, v), el("span", {}, t))));
+  $("season-note").textContent = `${s.same_as_original ? "하루씩 쌓은 결과가 한 번에 적재한 DB와 행 수, 내용 해시까지 같습니다. " : ""}계획에 없던 경보는 ${s.false_alarms}건입니다. 업체 B 선수 ${s.players}명 가운데 ${s.players_linked}명은 자동으로 이었고, 확실하지 않은 ${s.players - s.players_linked}명은 사람의 확인을 기다립니다.`;
+}).catch(failed("season"));
 
-choices($("season"), 2022, 1982, async (y) => fill($("standings"), [
-  ["순위", (r) => r.regular_rank], ["팀", (r) => r.team, "l"], ["타율", (r) => fixed(r.avg, 3)], ["장타율", (r) => fixed(r.slg, 3)],
-  ["홈런", (r) => r.hr], ["도루", (r) => r.sb], ["평균자책점", (r) => fixed(r.era, 2)], ["WHIP", (r) => fixed(r.whip, 2)],
-], await get(`/seasons/${y}/standings`)));
+get("/ops/steps").then((rows) => {
+  const days = [...new Set(rows.map((r) => r.game_date))];
+  const at = (d, s) => rows.find((r) => r.game_date === d && r.step === s);
+  $("steps").replaceChildren(
+    el("tr", {}, el("th", { scope: "col", class: "l" }, "경기일"), ...Object.values(STEPS).map((t) => el("th", { scope: "col" }, t)), el("th", { scope: "col" }, "끝난 시각")),
+    ...days.map((d) => el("tr", {}, el("th", { scope: "row", class: "l" }, day(d)),
+      ...Object.keys(STEPS).map((s) => { const r = at(d, s); return el("td", r.attempts > 1 ? { class: "again" } : {}, r.status === "success" ? String(r.attempts) : r.status === "skipped" ? "–" : "실패"); }),
+      el("td", {}, clock(at(d, "report").finished_at)))));
+}).catch(failed("steps"));
 
-choices($("mlb"), 2026, 2024, async (y) => {
-  const rows = (await get(`/statcast/pitch-mix?season=${y}`)).filter((r) => r.usage_pct >= 0.5);
-  const max = Math.max(...rows.map((r) => r.usage_pct));
-  fill($("mix"), [
-    ["구종", (r) => (PITCH[r.pitch_type] ? `${PITCH[r.pitch_type]} (${r.pitch_type})` : r.pitch_type), "l"], ["", (r) => { const i = document.createElement("i"); i.style.width = `${100 * r.usage_pct / max}%`; return i; }, "bar"],
-    ["구사율", (r) => `${fixed(r.usage_pct, 1)}%`], ["투구 수", (r) => r.pitches.toLocaleString()],
-    ["평균 구속(mph)", (r) => fixed(r.avg_mph, 1)], ["평균 회전수", (r) => fixed(r.avg_rpm, 0)],
-  ], rows);
-});
+get("/ops/quality").then((rows) => {
+  const NAMES = { pitches_per_game: ["경기당 투구 수", 0], fastball_speed: ["포심 구속 중앙값(mph)", 1] };
+  $("quality").replaceChildren(...Object.entries(NAMES).map(([m, [title, digits]]) => {
+    const r = rows.filter((q) => q.metric === m);
+    return lineChart({ title, xs: r.map((q) => day(q.game_date)), xLabel: (x) => x, format: (v) => v.toFixed(digits),
+      series: [{ name: "그날 값", color: "var(--s1)", values: r.map((q) => q.value), mark: "both" },
+        { name: "평소 범위 위", color: "var(--sub)", values: r.map((q) => q.high), mark: "line", dash: "4 4" }, { name: "평소 범위 아래", color: "var(--sub)", values: r.map((q) => q.low), mark: "line", dash: "4 4" }] });
+  }));
+  fill($("quality-table"), [["지표", (r) => NAMES[r.metric][0], "l"], ["경기일", (r) => day(r.game_date)], ["값", (r) => fixed(r.value, 1)], ["평소 범위", (r) => `${fixed(r.low, 1)}–${fixed(r.high, 1)}`], ["판정", (r) => (r.ok ? "정상" : "벗어남")]], rows);
+}).catch(failed("quality"));
 
-get("/health").then((h) => fill($("tables"), [["표", (r) => r[0], "l"], ["행 수", (r) => r[1].toLocaleString()]], Object.entries(h.tables)));
+get("/ops/incidents").then((rows) => $("incidents").replaceChildren(...rows.map((r) => {
+  const items = [["감지", `${clock(r.detected_at)} · ${r.detected_by}`], ["내용", r.detail], ["영향", r.impact], ["조치", r.action], ["해결", clock(r.resolved_at)], ["재발 방지", r.prevention]];
+  return el("li", {}, el("h3", {}, `${day(r.game_date)} ${r.title}`), el("dl", {}, ...items.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+}))).catch(failed("incidents"));
+
+get("/health").then((h) => fill($("tables"), [["표", (r) => r[0], "l"], ["행 수", (r) => n(r[1])]], Object.entries(h.tables))).catch(failed("tables"));
 </script>
 </body>
 </html>

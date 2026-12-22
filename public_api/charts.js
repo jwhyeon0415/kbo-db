@@ -20,7 +20,7 @@ function fill(table, columns, rows) {
 }
 
 function ticks(lo, hi) {
-  const raw = (hi - lo) / 3 || 1, unit = 10 ** Math.floor(Math.log10(raw));
+  const raw = (hi - lo) / 5 || 1, unit = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * unit).find((s) => s >= raw);
   const out = [];
   for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-6; v += step) out.push(v);
@@ -48,7 +48,7 @@ function lineChart({ title, xs, xLabel, series, format, invert = false, min, max
     if (s.mark !== "dot") {
       let d = "", pen = "M";
       s.values.forEach((v, i) => { if (v === null) { pen = "M"; return; } d += `${pen}${x(i)},${y(v)}`; pen = "L"; });
-      svg.append(el("path", { class: "line", d, style: `stroke:${s.color}` }));
+      svg.append(el("path", { class: "line", d, style: `stroke:${s.color}${s.dash ? `;stroke-dasharray:${s.dash};stroke-width:1.5` : ""}` }));
     }
     if (s.mark !== "line") s.values.forEach((v, i) => {
       if (v !== null) svg.append(el("circle", { cx: x(i), cy: y(v), r: 4, style: `fill:${s.color};stroke:var(--surface);stroke-width:1.5` }));
@@ -85,4 +85,82 @@ function lineChart({ title, xs, xLabel, series, format, invert = false, min, max
     if (move) { e.preventDefault(); show(at + move); }
   });
   return box;
+}
+
+// 점이나 칸 하나하나에 설명을 붙인다. 마우스와 화살표 키 모두로 볼 수 있다
+function explore(title, svg, items, width, step) {
+  const tip = el("div", { class: "tip", hidden: "" }), box = el("div", { class: "chart" }, el("h3", {}, title), svg, tip);
+  let at = -1;
+  const show = (i) => {
+    if (at >= 0) items[at].node.style.stroke = "";
+    at = Math.max(0, Math.min(items.length - 1, i));
+    const { node, x, y, lines } = items[at];
+    node.style.stroke = "var(--fg)";
+    tip.replaceChildren(...lines.map((t) => el("div", {}, t)));
+    tip.hidden = false;
+    const r = svg.getBoundingClientRect(), p = box.getBoundingClientRect(), k = r.width / width, left = r.left - p.left + x * k;
+    tip.style.top = `${Math.max(0, r.top - p.top + y * k - tip.offsetHeight - 12)}px`;
+    tip.style.left = `${Math.max(0, Math.min(p.width - tip.offsetWidth, left + 12))}px`;
+  };
+  const hide = () => { if (at >= 0) items[at].node.style.stroke = ""; at = -1; tip.hidden = true; };
+  svg.addEventListener("pointermove", (e) => {
+    const r = svg.getBoundingClientRect(), k = width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    const far = items.map((q) => Math.hypot(q.x - x, q.y - y)), best = far.indexOf(Math.min(...far));
+    if (far[best] < 40) show(best); else hide();
+  });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("focus", () => { if (at < 0) show(0); });
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", (e) => {
+    const move = step(e.key, at);
+    if (move !== null) { e.preventDefault(); show(move); }
+  });
+  return box;
+}
+
+// 홈플레이트를 지난 위치. 칸은 0.25ft이고 비율이 높을수록 진하다
+function heatmap({ title, rows }) {
+  const C = 16, W = 20 * C + 50, H = 24 * C + 34, X = (x) => 40 + (x + 10) * C, Y = (z) => 6 + (21 - z) * C;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `${title} 위치 분포. 화살표 키로 칸마다 값을 볼 수 있습니다.` });
+  const top = Math.max(...rows.map((r) => r.pct));
+  const items = rows.map((r) => {
+    const node = el("rect", { class: "cell", x: X(r.x), y: Y(r.z), width: C, height: C, style: `fill:color-mix(in oklab, var(--s1) ${Math.round(4 + 96 * r.pct / top)}%, var(--surface))` });
+    svg.append(node);
+    return { node, r, x: X(r.x) + C / 2, y: Y(r.z) + C / 2, lines: [`${r.pct.toFixed(2)}%`, `가로 ${((r.x + 0.5) / 4).toFixed(1)}ft, 높이 ${((r.z + 0.5) / 4).toFixed(1)}ft`] };
+  });
+  // 홈플레이트 너비 17인치에 공 반지름을 더한 폭, 높이 1.5~3.5ft
+  svg.append(el("rect", { class: "zone", x: 40 + (10 - 0.83 * 4) * C, y: 6 + (22 - 14) * C, width: 0.83 * 8 * C, height: 8 * C }));
+  for (const z of [0, 1, 2, 3, 4, 5]) svg.append(el("text", { x: 34, y: 6 + (22 - z * 4) * C + 4, "text-anchor": "end" }, `${z}ft`));
+  for (const x of [-2, -1, 0, 1, 2]) svg.append(el("text", { x: 40 + (10 + x * 4) * C, y: H - 6, "text-anchor": "middle" }, `${x}`));
+  items.sort((a, b) => b.r.pct - a.r.pct);  // 처음 고르는 칸은 비율이 가장 높은 칸
+  const step = (key, at) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (!d || at < 0) return null;
+    const i = items.findIndex((q) => q.r.x === items[at].r.x + d[0] && q.r.z === items[at].r.z + d[1]);
+    return i < 0 ? at : i;
+  };
+  return explore(title, svg, items, W, step);
+}
+
+function scatter({ title, points }) {
+  const W = 440, H = 400, L = 40, R = 16, T = 12, B = 30, M = 22;
+  const X = (v) => L + ((v + M) / (2 * M)) * (W - L - R), Y = (v) => T + ((M - v) / (2 * M)) * (H - T - B);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `${title}. 좌우 화살표로 구종마다 값을 볼 수 있고, 아래 표에도 같은 값이 있습니다.` });
+  for (const v of [-20, -10, 0, 10, 20]) {
+    svg.append(el("line", { class: v ? "grid" : "cross", x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), el("line", { class: v ? "grid" : "cross", y1: T, y2: H - B, x1: X(v), x2: X(v) }),
+      el("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }, String(v)), el("text", { x: X(v), y: H - 10, "text-anchor": "middle" }, String(v)));
+  }
+  const placed = [];
+  const items = points.map((p) => {
+    const x = X(p.x), y = Y(p.y), node = el("circle", { cx: x, cy: y, r: 5, style: "fill:var(--s1)" });
+    svg.append(node);
+    // 이름이 겹치면 다른 자리에 적는다
+    const w = p.name.length * 12, spots = [[9, 4], [-9 - w, 4], [-w / 2, -10], [-w / 2, 20]];
+    const hit = ([dx, dy]) => placed.some((q) => x + dx < q[2] && x + dx + w > q[0] && y + dy - 11 < q[3] && y + dy + 2 > q[1]) || points.some((o) => o !== p && X(o.x) > x + dx - 5 && X(o.x) < x + dx + w + 5 && Y(o.y) > y + dy - 15 && Y(o.y) < y + dy + 6);
+    const [dx, dy] = spots.find((s) => !hit(s)) ?? spots[0];
+    placed.push([x + dx, y + dy - 11, x + dx + w, y + dy + 2]);
+    svg.append(el("text", { x: x + dx, y: y + dy }, p.name));
+    return { node, x, y, lines: [`${p.name} ${p.note}`, `가로 ${p.x.toFixed(1)}, 세로 ${p.y.toFixed(1)}`] };
+  });
+  return explore(title, svg, items, W, (key, at) => ({ ArrowLeft: at - 1, ArrowRight: at + 1 }[key] ?? null));
 }

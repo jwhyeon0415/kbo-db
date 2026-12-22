@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse
 HERE = Path(__file__).parent
 app = FastAPI(
     title="KBO DB 공개 API",
-    description="KBO 팀·시즌 집계(1982~2022)와 MLB Statcast 구종 집계. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
-    version="0.1.0",
+    description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
+    version="0.2.0",
 )
 
 
@@ -43,11 +43,6 @@ def found(rows: list[dict]) -> list[dict]:
 @app.get("/", include_in_schema=False)
 def home() -> FileResponse:
     return FileResponse(HERE / "index.html")
-
-
-@app.get("/viz2022", include_in_schema=False)
-def viz2022_page() -> FileResponse:
-    return FileResponse(HERE / "viz2022.html")
 
 
 @app.get("/{name}.{kind}", include_in_schema=False)
@@ -107,7 +102,72 @@ def viz2022(
     )  # fmt: skip
 
 
+@app.get("/ops/summary", tags=["운영 시나리오"])
+def ops_summary() -> dict[str, dict]:
+    """가상 일정으로 재현한 결과. demo는 14일 시연, season은 2026 시즌 전체다."""
+    out: dict[str, dict] = {"demo": {}, "season": {}}
+    for r in query("SELECT * FROM ops_summary"):
+        out[r["mode"]][r["name"]] = r["value"]
+    return out
+
+
+@app.get("/ops/steps", tags=["운영 시나리오"])
+def ops_steps() -> list[dict]:
+    """14일 시연의 날짜별·단계별 상태와 실행 횟수."""
+    return query("SELECT * FROM ops_steps ORDER BY game_date, position")
+
+
+@app.get("/ops/quality", tags=["운영 시나리오"])
+def ops_quality() -> list[dict]:
+    """14일 시연의 품질 지표와 그날의 평소 범위(low~high)."""
+    return query("SELECT * FROM ops_quality ORDER BY metric, game_date")
+
+
+@app.get("/ops/incidents", tags=["운영 시나리오"])
+def ops_incidents() -> list[dict]:
+    """14일 시연에서 일부러 일으킨 장애의 발생, 감지, 영향, 조치, 재발 방지."""
+    return query("SELECT * FROM ops_incidents ORDER BY game_date")
+
+
+@app.get("/experiments", tags=["방법 비교"])
+def experiments() -> list[dict]:
+    """파이프라인 방법 7가지의 측정 값과 선택 이유. 개인 컴퓨터에서 쟀다."""
+    results = query("SELECT * FROM experiments")
+    notes = query("SELECT * FROM experiment_notes ORDER BY position")
+    return [n | {"results": [r for r in results if r["name"] == n["name"]]} for n in notes]
+
+
+Season = Annotated[int, Query(ge=2024, le=2026, examples=[2026])]
+
+
+@app.get("/analysis/locations", tags=["MLB 분석"])
+def locations(season: Season, pitch_type: Annotated[str, Query(pattern="^[A-Z]{2}$", examples=["FF"])]) -> list[dict]:
+    """홈플레이트를 지난 위치의 분포. x, z는 0.25ft 칸 번호이고 포수가 보는 방향이다."""
+    return found(
+        query("SELECT x, z, pitches, pct FROM locations WHERE season = ? AND pitch_type = ?", season, pitch_type)
+    )
+
+
+@app.get("/analysis/movement", tags=["MLB 분석"])
+def movement(season: Season, p_throws: Literal["R", "L"] = "R") -> list[dict]:
+    """구종별 평균 구속과 움직임(인치). 리그 전체 값이다."""
+    return found(
+        query("SELECT * FROM movement WHERE season = ? AND p_throws = ? ORDER BY pitches DESC", season, p_throws)
+    )
+
+
+@app.get("/analysis/counts", tags=["MLB 분석"])
+def counts(season: Season) -> list[dict]:
+    """볼카운트별로 던진 공의 종류. fast(포심·싱커·커터), breaking(슬라이더·커브 계열), offspeed(체인지업·스플리터 등)."""
+    return found(query("SELECT * FROM counts WHERE season = ? ORDER BY balls, strikes, kind", season))
+
+
 @app.get("/quality")
 def quality() -> list[dict]:
     """마지막 적재의 품질 규칙별 검사 수와 실패 수."""
     return query("SELECT * FROM quality")
+
+
+@app.get("/{page}", include_in_schema=False)
+def page(page: Literal["pipeline", "analysis", "viz2022"]) -> FileResponse:
+    return FileResponse(HERE / f"{page}.html")
