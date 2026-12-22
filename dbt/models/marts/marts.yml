@@ -1,0 +1,49 @@
+version: 2
+
+sources:
+  - name: statcast
+    description: MLB 투구 데이터. 적재는 dbt가 아니라 kbo_db.statcast.load가 한다
+    tables:
+      - name: pitches
+        columns:
+          - name: pitcher
+            data_tests: [not_null]
+      - name: games
+        columns:
+          - name: game_pk
+            data_tests: [unique, not_null]
+      - name: players
+  - name: mart
+    description: 직접 만든 파이프라인(kbo_db.daily.summary)이 만든 같은 요약. 비교에만 쓴다
+    tables:
+      - name: pitch_counts
+      - name: pitcher_games
+
+models:
+  - name: pitch_counts
+    description: 투수의 하루 투구를 타석 방향·구종·카운트로 나눈 요약
+    columns:
+      - name: pitcher
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: "source('statcast', 'players')", field: mlbam_id}
+      - name: stand
+        data_tests:
+          - accepted_values:
+              arguments: {values: [L, R]}
+      - name: balls
+        data_tests:
+          - accepted_values:
+              arguments: {values: [0, 1, 2, 3], quote: false}
+      - name: strikes
+        data_tests:
+          - accepted_values:
+              arguments: {values: [0, 1, 2], quote: false}
+  - name: pitcher_games
+    description: 투수의 한 경기 등판 요약
+    columns:
+      - name: pitcher
+        data_tests: [not_null]
+      - name: team
+        data_tests: [not_null]

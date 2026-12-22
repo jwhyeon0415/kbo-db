@@ -1,0 +1,12 @@
+kbo_db:
+  target: scenario
+  outputs:
+    scenario:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '55432') | int }}"
+      user: "{{ env_var('DBT_USER', 'kbo') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'kbo') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'kbo_scenario') }}"
+      schema: dbt_mart
+      threads: 2
