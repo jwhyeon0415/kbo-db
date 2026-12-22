@@ -1,6 +1,6 @@
 # kbo-db
 
-KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인. 결과는 공개 화면 **덕트릭스(DUGTRIX)**에서 볼 수 있다.
+KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인. 결과는 공개 화면 **덕트릭스**(DUGTRIX)에서 볼 수 있다.
 
 **[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[데이터 운영](https://kbo-db.vercel.app/ops)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[방법 비교](https://kbo-db.vercel.app/dev/pipeline)** · **[2022년 시각화](https://kbo-db.vercel.app/dev/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
 
