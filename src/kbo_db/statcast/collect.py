@@ -82,11 +82,13 @@ def validate(body: bytes, day: date) -> int:
     return n
 
 
-def fetch(client: httpx.Client, day: date, retries: int = 5, sleep=time.sleep) -> tuple[bytes, int, int]:
+def fetch(
+    client: httpx.Client, day: date, retries: int = 5, sleep=time.sleep, url: str = URL
+) -> tuple[bytes, int, int]:
     """(본문, 행 수, 시도 횟수). 일시 오류는 2, 4, 8…초 간격으로 다시 시도한다."""
     for attempt in range(1, retries + 1):
         try:
-            res = client.get(URL, params=params(day))
+            res = client.get(url, params=params(day))
             if 400 <= res.status_code < 500 and res.status_code not in (408, 429):
                 res.raise_for_status()  # 다시 보내도 같은 결과인 오류
             if res.status_code != 200:
@@ -129,10 +131,15 @@ class Manifest:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def save_day(root: Path, day: date, body: bytes, rows: int, attempts: int) -> dict:
+def save_day(root: Path, day: date, body: bytes, rows: int, attempts: int, now: datetime | None = None) -> dict:
     path = root / str(day.year) / f"{day.isoformat()}.csv.gz"
     path.parent.mkdir(parents=True, exist_ok=True)
     packed = gzip.compress(body, mtime=0)
+    if path.exists() and path.read_bytes() != packed:  # 업체가 고쳐 보낸 파일. 전에 받은 원문도 남긴다
+        old = path.read_bytes()
+        kept = root / "previous" / f"{day.isoformat()}.{hashlib.sha256(old).hexdigest()[:8]}.csv.gz"
+        kept.parent.mkdir(exist_ok=True)
+        kept.write_bytes(old)
     tmp = path.with_suffix(".part")
     tmp.write_bytes(packed)
     os.replace(tmp, path)
@@ -144,22 +151,35 @@ def save_day(root: Path, day: date, body: bytes, rows: int, attempts: int) -> di
         "gz_bytes": len(packed),
         "sha256": hashlib.sha256(body).hexdigest(),
         "attempts": attempts,
-        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "fetched_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
     }
 
 
-def collect(root: Path, days: list[date], workers: int = 2, refresh: bool = False, client=None) -> dict:
+def collect(
+    root: Path, days: list[date], workers: int = 2, refresh: bool = False, client=None, url: str = URL, clock=None
+) -> dict:
+    """days를 받아 저장한다. url과 clock(now, sleep)을 바꾸면 다른 서버와 다른 시간으로 같은 일을 한다."""
     root.mkdir(parents=True, exist_ok=True)
     manifest = Manifest(root)
     todo = [d for d in days if refresh or not manifest.done(d)]
-    result = {"requested": len(days), "skipped": len(days) - len(todo), "fetched": 0, "rows": 0, "failed": []}
+    result = {
+        "requested": len(days),
+        "skipped": len(days) - len(todo),
+        "fetched": 0,
+        "rows": 0,
+        "failed": [],
+        "errors": {},
+    }
     client = client or httpx.Client(
         timeout=httpx.Timeout(180, connect=20), headers={"User-Agent": "statcast-daily-collector/0.1"}
     )
 
     def work(day: date) -> dict:
-        body, rows, attempts = fetch(client, day)
-        entry = save_day(root, day, body, rows, attempts)
+        body, rows, attempts = fetch(client, day, sleep=clock.sleep if clock else time.sleep, url=url)
+        before = manifest.entries.get(day.isoformat())
+        if before and before["sha256"] == hashlib.sha256(body).hexdigest() and manifest.done(day):
+            return before | {"attempts": attempts}  # 다시 받았지만 내용이 같다. 압축과 저장을 하지 않는다
+        entry = save_day(root, day, body, rows, attempts, clock.now() if clock else None)
         manifest.add(entry)
         return entry
 
@@ -171,7 +191,8 @@ def collect(root: Path, days: list[date], workers: int = 2, refresh: bool = Fals
                 entry = future.result()
             except Exception as e:  # 하루가 실패해도 나머지는 계속 받는다
                 result["failed"].append(day.isoformat())
-                print(f"{day} 실패: {type(e).__name__}: {e}", flush=True)
+                result["errors"][day.isoformat()] = e
+                print(f"{day} 실패: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"[:160], flush=True)
                 continue
             result["fetched"] += 1
             result["rows"] += entry["rows"]
@@ -197,6 +218,7 @@ def main() -> None:
     else:
         days = [d for s in args.season or sorted(SEASONS) for d in date_range(*SEASONS[s])]
     result = collect(STATCAST_DIR, days, args.workers, args.refresh)
+    del result["errors"]  # 이미 한 줄씩 출력했다
     print(json.dumps(result, ensure_ascii=False))
     raise SystemExit(1 if result["failed"] else 0)
 

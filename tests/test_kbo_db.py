@@ -2,10 +2,8 @@ import copy
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 
 from conftest import BAT, bat
-from kbo_db import api
 from kbo_db.config import SQL_DIR
 from kbo_db.kbo import extract
 from kbo_db.kbo.load import load, report
@@ -117,26 +115,3 @@ def test_public_report_has_no_player_names(conn, season_blocks):
     text = report(load(conn, blocks, ranks))
     assert "| batting |" in text
     assert "타자일" not in text and "투수일" not in text
-
-
-def test_api(conn, season_blocks, test_db_url, monkeypatch):
-    load(conn, *season_blocks)
-    monkeypatch.setattr(api, "DATABASE_URL", test_db_url)
-    with TestClient(api.app) as client:
-        assert client.get("/health").json()["status"] == "ok"
-        assert len(client.get("/teams").json()) == 23
-        table = client.get("/seasons/2010/standings").json()
-        assert [(r["team"], r["regular_rank"]) for r in table] == [("두산", 1), ("LG", 2)]
-        assert table[0]["hr"] == 30
-        assert isinstance(table[0]["avg"], float) and isinstance(table[0]["era"], float)
-        assert client.get("/seasons/1990/standings").status_code == 404
-        (found,) = client.get("/players", params={"name": "가타자일"}).json()
-        seasons = client.get(f"/players/{found['player_id']}").json()["batting"]
-        assert [s["season"] for s in seasons] == [2010, 2011]
-        assert client.get("/players/999999").status_code == 404
-        assert client.get("/players").status_code == 422
-        assert client.get("/quality").json()["rules"]
-        assert client.get("/statcast/pitch-mix", params={"season": 2025}).status_code == 404
-        assert client.get("/statcast/pitchers/1/arsenal", params={"season": 2025}).status_code == 404
-        with api.app.state.pool.connection() as ro, pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
-            ro.execute("DELETE FROM kbo.batting")

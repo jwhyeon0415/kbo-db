@@ -125,8 +125,7 @@ def test_db_url():
 @pytest.fixture
 def conn(test_db_url):
     with psycopg.connect(test_db_url) as c:
-        c.execute("DROP SCHEMA IF EXISTS kbo CASCADE")
-        c.execute("DROP SCHEMA IF EXISTS ops CASCADE")
-        c.execute("DROP SCHEMA IF EXISTS statcast CASCADE")
+        c.execute("DROP SCHEMA IF EXISTS kbo, ops, statcast, vendor_b, mart CASCADE")
+        c.execute("DROP TABLE IF EXISTS public.schema_migrations")
         c.commit()
         yield c

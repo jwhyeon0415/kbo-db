@@ -114,6 +114,19 @@ def test_damaged_file_or_manifest_line_is_fetched_again(tmp_path):
     assert collect.collect(tmp_path, [DAY], client=client(ok))["fetched"] == 1
 
 
+def test_revised_file_keeps_the_previous_original(tmp_path):
+    old, new = to_csv(rows()), to_csv(rows(release_speed="95.0"))
+    collect.collect(tmp_path, [DAY], client=client((200, old)))
+    collect.collect(tmp_path, [DAY], refresh=True, client=client((200, new)))
+    kept = list((tmp_path / "previous").iterdir())
+    assert [gzip.decompress(p.read_bytes()) for p in kept] == [old]
+    saved = tmp_path / "2025" / "2025-07-01.csv.gz"
+    assert gzip.decompress(saved.read_bytes()) == new
+    stamp = saved.stat().st_mtime_ns
+    collect.collect(tmp_path, [DAY], refresh=True, client=client((200, new)))
+    assert saved.stat().st_mtime_ns == stamp  # 내용이 같으면 다시 쓰지 않는다
+
+
 # --- 적재 ---
 
 db = pytest.mark.db
@@ -141,6 +154,25 @@ def test_changed_file_replaces_that_day(conn, tmp_path):
     put(tmp_path, rows(3, release_speed="95.0"))
     load(conn, tmp_path)
     assert conn.execute("SELECT count(*), min(release_speed) FROM statcast.pitches").fetchone() == (3, 95.0)
+
+
+@db
+def test_correction_touches_only_changed_pitches_and_keeps_history(conn, tmp_path):
+    put(tmp_path, rows())
+    load(conn, tmp_path)
+    before = dict(conn.execute("SELECT pitch_number, ctid::text FROM statcast.pitches").fetchall())
+    items = rows(6)  # 2번 구종 정정, 4번 삭제, 6번 추가
+    items[1]["pitch_type"] = "SI"
+    del items[3]
+    put(tmp_path, items)
+    load(conn, tmp_path)
+    after = dict(conn.execute("SELECT pitch_number, ctid::text FROM statcast.pitches").fetchall())
+    assert set(after) == {1, 2, 3, 5, 6}
+    assert {n for n in before if after.get(n) == before[n]} == {1, 3, 5}  # 그대로인 행은 다시 쓰지 않는다
+    history = conn.execute("SELECT pitch_number, op, changes FROM ops.corrections ORDER BY 1").fetchall()
+    assert history[0] == (2, "update", {"pitch_type": ["FF", "SI"]})
+    assert history[1][:2] == (4, "delete") and history[1][2]["pitch_type"] == "FF"
+    assert len(history) == 2
 
 
 @db

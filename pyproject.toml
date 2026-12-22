@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+experiments = ["pandas>=2.2", "pyarrow>=18"]  # 방법 비교 실험에서만 쓴다
 
 [tool.setuptools.packages.find]
 where = ["src"]

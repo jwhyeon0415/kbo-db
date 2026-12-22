@@ -1,0 +1,21 @@
+{
+  "source": "vendor_b",
+  "description": "휴대용 투구 측정 장비 (합성 데이터). 한 줄이 투구 하나인 JSON Lines.",
+  "fields": {
+    "session":       {"type": "string", "required": true, "meaning": "장비를 켠 한 경기"},
+    "seq":           {"type": "integer", "required": true, "min": 1, "meaning": "세션 안에서 잰 순서. 놓친 투구는 번호가 비지 않는다"},
+    "device":        {"type": "string", "required": true, "meaning": "장비 번호"},
+    "home":          {"type": "string", "required": true, "meaning": "홈 팀 전체 이름"},
+    "away":          {"type": "string", "required": true, "meaning": "원정 팀 전체 이름"},
+    "thrown_at":     {"type": "string", "required": true, "format": "UTC, ISO 8601", "meaning": "투구 시각"},
+    "pitcher_id":    {"type": "string", "required": true, "meaning": "업체 자체 선수 번호"},
+    "pitcher_name":  {"type": "string", "required": true, "meaning": "선수 이름. 줄임말과 오타가 있을 수 있다"},
+    "pitcher_team":  {"type": "string", "required": true, "meaning": "투수 소속 팀 전체 이름"},
+    "throws":        {"type": "string", "required": true, "values": ["L", "R"], "meaning": "던지는 손"},
+    "velocity_kmh":  {"type": "number", "required": true, "unit": "km/h", "min": 50, "max": 180, "to": "release_speed (mph)"},
+    "spin_rpm":      {"type": "number", "required": false, "unit": "rpm", "min": 0, "max": 4500, "to": "release_spin_rate"},
+    "plate_x_cm":    {"type": "number", "required": true, "unit": "cm", "min": -300, "max": 300, "to": "plate_x (ft)"},
+    "plate_z_cm":    {"type": "number", "required": true, "unit": "cm", "min": -300, "max": 400, "to": "plate_z (ft)"},
+    "pitch_class":   {"type": "string", "required": true, "values": ["Fastball", "Sinker", "Cutter", "Slider", "Curveball", "Changeup", "Splitter", "Other"], "meaning": "구종"}
+  }
+}

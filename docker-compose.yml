@@ -23,5 +23,42 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # 매일 실행 시나리오: docker compose --profile scenario up --build
+  # prepare가 DB와 폴더를 새로 만들고, vendor(업체 서버)와 runner(자동 실행기)가 14일을 1분에 하루씩 흘려보낸다.
+  prepare: &scenario
+    profiles: [scenario]
+    image: kbo-db-scenario
+    build: .
+    command: [prepare, --mode, demo]
+    environment: &scenario-env
+      SCENARIO_URL: postgresql://kbo:kbo@postgres:5432/kbo_scenario
+      SCENARIO_DIR: /scenario
+      STATCAST_SOURCE: /statcast
+    volumes:
+      - ./data/statcast:/statcast:ro
+      - scenario:/scenario
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  vendor:
+    <<: *scenario
+    command: [vendor, --mode, demo, --host, 0.0.0.0]
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/clock')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  runner:
+    <<: *scenario
+    command: [run, --mode, demo, --vendor, "http://vendor:8100"]
+    restart: on-failure   # 적재 도중 강제 종료되는 날이 있다. 다시 켜지면 끊긴 단계부터 이어 간다
+    depends_on:
+      vendor: {condition: service_healthy}
+
 volumes:
   pgdata:
+  scenario:

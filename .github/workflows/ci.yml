@@ -32,3 +32,5 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}   # 백업 테스트가 서버와 같은 버전의 pg_dump를 쓴다

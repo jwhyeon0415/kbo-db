@@ -1,6 +1,6 @@
 # ERD
 
-열 전체는 [`sql/schema/`](../sql/schema)에 있고, 여기에는 키와 대표 열만 적는다.
+열 전체는 [`sql/migrations/`](../sql/migrations)에 있고, 여기에는 키와 대표 열만 적는다.
 
 ## kbo — KBO 시즌 기록
 
@@ -111,3 +111,19 @@ erDiagram
         jsonb rejected
     }
 ```
+
+## 매일 실행 시나리오
+
+```mermaid
+erDiagram
+    daily_runs ||--o{ step_runs : "단계별 현재 상태"
+    step_runs ||--o{ step_attempts : "시도마다 한 행 (FK 없음)"
+    daily_runs ||--o{ incidents : "장애 (FK 없음)"
+    load_runs ||--o{ corrections : "정정된 투구의 이전·이후 값"
+    vendor_players ||--o| player_links : "우리 선수와의 대응"
+    vendor_players ||--o{ vendor_pitches : ""
+    statcast_games ||--o{ vendor_pitches : ""
+    vendor_pitches ||--o| pitch_links : "업체 A 투구 또는 잇지 못한 이유"
+```
+
+`vendor_*`는 `vendor_b` 스키마의 표, `daily_runs`부터 `corrections`까지는 `ops` 스키마의 표다. 요약 표 `mart.pitch_counts`, `mart.pitcher_games`는 `statcast.pitches`에서 날짜 단위로 다시 만든다.

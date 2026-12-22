@@ -6,7 +6,9 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from kbo_db.config import DATABASE_URL, SQL_DIR
+from kbo_db.config import DATABASE_URL
+from kbo_db.migrate import migrate
+from kbo_db.roles import apply_roles
 
 
 def connect(url: str | None = None, **kwargs) -> psycopg.Connection:
@@ -14,9 +16,8 @@ def connect(url: str | None = None, **kwargs) -> psycopg.Connection:
 
 
 def apply_schema(conn: psycopg.Connection) -> None:
-    for path in sorted((SQL_DIR / "schema").glob("*.sql")):
-        conn.execute(path.read_text())
-    conn.commit()
+    migrate(conn)
+    apply_roles(conn)
 
 
 @contextmanager

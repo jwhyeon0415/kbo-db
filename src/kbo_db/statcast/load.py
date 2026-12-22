@@ -3,7 +3,7 @@
     python -m kbo_db.statcast.load
 
 하루가 한 트랜잭션이다. 원문을 모두 text인 임시 표에 COPY한 뒤 SQL로 형식과 규칙을 검사하고 옮긴다.
-원본 해시가 이미 적재한 것과 같으면 건너뛰고, 다르면 그 날짜를 지우고 다시 넣는다.
+원본 해시가 이미 적재한 것과 같으면 건너뛰고, 다르면 바뀐 투구만 고치고 이전 값을 ops.corrections에 남긴다.
 """
 
 import argparse
@@ -79,13 +79,17 @@ WARN_RULES = {
 }
 
 
+class MissingColumns(ValueError):
+    """원본에 쓰는 열이 없다. 업체가 형식을 바꿨다는 뜻이라 추측해서 넣지 않고 멈춘다."""
+
+
 def stage(conn, body: bytes) -> int:
     """원문을 text 열만 있는 임시 표에 넣는다. 열이 늘어나도 되지만 쓰는 열이 없으면 멈춘다."""
     header = next(csv.reader(io.StringIO(body.split(b"\n", 1)[0].decode("utf-8-sig"))))
     missing = {src for src, _ in COLUMNS.values()} | set(EXTRA)
     missing -= set(header)
     if missing:
-        raise ValueError(f"원본에 필요한 열이 없음: {sorted(missing)}")
+        raise MissingColumns(f"원본에 필요한 열이 없음: {sorted(missing)}")
     if not all(re.fullmatch(r"\w+", h) for h in header):
         raise ValueError("열 이름 형식이 다름")
     conn.execute("DROP TABLE IF EXISTS stage_raw, stage_checked")
@@ -183,19 +187,55 @@ def move(conn, run_id: int, day: date, name: str) -> tuple[int, int]:
         ON CONFLICT (mlbam_id) DO UPDATE SET name = COALESCE(EXCLUDED.name, p.name)
         """
     )
-    conn.execute("DELETE FROM statcast.pitches WHERE game_date = %s", (day,))
-    select = ", ".join(f"{src}::{typ}" for src, typ in COLUMNS.values())
-    loaded = conn.execute(
+    cols = ", ".join([*COLUMNS, "is_top"])
+    select = ", ".join(f"{src}::{typ}" for src, typ in COLUMNS.values()) + ", inning_topbot = 'Top'"
+    rows = f"SELECT {select} FROM stage_checked WHERE errors = '{{}}' ORDER BY game_pk::int, at_bat_number::int, pitch_number::int"
+    if conn.execute("SELECT 1 FROM statcast.pitches WHERE game_date = %s LIMIT 1", (day,)).fetchone():
+        return correct(conn, run_id, day, cols, rows), quarantined
+    return conn.execute(f"INSERT INTO statcast.pitches ({cols}) {rows}").rowcount, quarantined
+
+
+def correct(conn, run_id: int, day: date, cols: str, rows: str) -> int:
+    """이미 적재한 날짜를 새 내용과 같게 만든다. 바뀐 투구만 쓰고 이전 값과 이후 값을 남긴다."""
+    names = cols.split(", ")
+    same = " AND ".join(f"t.{k} = n.{k}" for k in ("game_date", "game_pk", "at_bat_number", "pitch_number"))
+    differs = f"({', '.join(f't.{c}' for c in names)}) IS DISTINCT FROM ({', '.join(f'n.{c}' for c in names)})"
+    gone = f"t.game_date = %(day)s AND NOT EXISTS (SELECT 1 FROM stage_new n WHERE {same})"
+    conn.execute("DROP TABLE IF EXISTS stage_new")
+    conn.execute("CREATE TEMP TABLE stage_new (LIKE statcast.pitches) ON COMMIT DROP")
+    conn.execute(f"INSERT INTO stage_new ({cols}) {rows}")
+    conn.execute("CREATE UNIQUE INDEX ON stage_new (game_date, game_pk, at_bat_number, pitch_number)")
+    conn.execute("ANALYZE stage_new")
+    args = {"run": run_id, "day": day}
+    conn.execute(
         f"""
-        INSERT INTO statcast.pitches ({", ".join(COLUMNS)}, is_top)
-        SELECT {select}, inning_topbot = 'Top' FROM stage_checked WHERE errors = '{{}}'
-        ORDER BY game_pk::int, at_bat_number::int, pitch_number::int
-        """
-    ).rowcount
-    return loaded, quarantined
+        INSERT INTO ops.corrections (run_id, game_date, game_pk, at_bat_number, pitch_number, op, changes)
+        SELECT %(run)s, t.game_date, t.game_pk, t.at_bat_number, t.pitch_number, 'update',
+               (SELECT jsonb_object_agg(o.key, jsonb_build_array(o.value, w.value))
+                FROM jsonb_each(to_jsonb(t)) o JOIN jsonb_each(to_jsonb(n)) w USING (key)
+                WHERE o.value IS DISTINCT FROM w.value)
+        FROM statcast.pitches t JOIN stage_new n ON {same} WHERE t.game_date = %(day)s AND {differs}
+        UNION ALL
+        SELECT %(run)s, t.game_date, t.game_pk, t.at_bat_number, t.pitch_number, 'delete', to_jsonb(t)
+        FROM statcast.pitches t WHERE {gone}
+        """,
+        args,
+    )
+    conn.execute(f"DELETE FROM statcast.pitches t WHERE {gone}", args)
+    conn.execute(
+        f"UPDATE statcast.pitches t SET {', '.join(f'{c} = n.{c}' for c in names)} FROM stage_new n"
+        f" WHERE t.game_date = %(day)s AND {same} AND {differs}",
+        args,
+    )
+    conn.execute(
+        f"INSERT INTO statcast.pitches ({cols}) SELECT {cols} FROM stage_new n"
+        f" WHERE NOT EXISTS (SELECT 1 FROM statcast.pitches t WHERE {same})"
+    )
+    return conn.execute("SELECT count(*) FROM stage_new").fetchone()[0]
 
 
-def load_day(conn, run_id: int, day: date, body: bytes, name: str) -> tuple[int, int]:
+def load_day(conn, run_id: int, day: date, body: bytes, name: str, before_commit=None) -> tuple[int, int]:
+    """하루치를 한 트랜잭션으로 넣는다. before_commit은 저장 직전에 부른다(테스트에서 중단을 일으킬 때 쓴다)."""
     source_rows = stage(conn, body)
     checked, failed = check(conn, day)
     loaded, quarantined = move(conn, run_id, day, name)
@@ -216,6 +256,8 @@ def load_day(conn, run_id: int, day: date, body: bytes, name: str) -> tuple[int,
             Jsonb({r: [n, failed[r]] for r, n in checked.items()}),
         ),
     )
+    if before_commit:
+        before_commit()
     conn.commit()
     return loaded, quarantined
 
@@ -233,19 +275,23 @@ def quality_totals(conn) -> list[tuple[str, str, int, int]]:
     return sorted(result, key=lambda x: (x[1], -x[3], x[0]))
 
 
-def load(conn, root: Path = STATCAST_DIR, workers: int = 4) -> dict:
+def day_of(path: Path) -> date:
+    return date.fromisoformat(path.name.removesuffix(".csv.gz"))
+
+
+def load(conn, root: Path = STATCAST_DIR, workers: int = 4, start: date = date.min, until: date = date.max) -> dict:
     """새로 받았거나 내용이 바뀐 날짜만 적재한다. 날짜끼리 독립이라 연결을 나눠 동시에 넣는다."""
     apply_schema(conn)
     done = dict(conn.execute("SELECT game_date, sha256 FROM statcast.loaded_days").fetchall())
     conn.commit()
-    paths = sorted(root.glob("[0-9]*/*.csv.gz"))
+    paths = sorted(p for p in root.glob("[0-9]*/*.csv.gz") if start <= day_of(p) <= until)
     with load_run(conn, "statcast") as (run_id, changes):
 
         def work(mine: list[Path]) -> Counter:
             count = Counter()
             with connect(conn.info.dsn, password=conn.info.password) as c:
                 for path in mine:
-                    day = date.fromisoformat(path.name.removesuffix(".csv.gz"))
+                    day = day_of(path)
                     body = gzip.decompress(path.read_bytes())
                     if done.get(day) == hashlib.sha256(body).hexdigest():
                         count["days_skipped"] += 1
