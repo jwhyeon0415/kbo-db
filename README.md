@@ -2,7 +2,7 @@
 
 KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인.
 
-**[공개 화면](https://kbo-db.vercel.app)** · **[API 문서](https://kbo-db.vercel.app/docs)**
+**[공개 화면](https://kbo-db.vercel.app)** · **[2022년 시각화](https://kbo-db.vercel.app/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
 
 2022년에 분석용으로 모아 둔 엑셀 파일은 같은 자료가 여러 벌이고 군데군데 틀려 있었다. 이 저장소는 그 파일을 골라내고, 표준화하고, 검사해서 관계형 DB로 옮긴다. 같은 구조로 하루 단위로 쌓이는 투구 추적 데이터도 수집·적재한다.
 
@@ -18,7 +18,11 @@ KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 Post
 | 품질 검사로 찾은 것 | 기본 원본의 오류·누락 16곳을 다른 원본으로 대체 | 구종이 측정되지 않은 투구 7,968개 등을 경고로 기록 |
 
 - 두 파이프라인 모두 같은 입력으로 다시 실행하면 바뀌는 행이 0이다.
-- 리포트: [KBO 품질](reports/kbo_quality.md) · [Statcast 품질](reports/statcast_quality.md) · [인덱스·파티션 비교](reports/bench_real.md) · [합성 데이터 부하 테스트](reports/bench_load.md)
+- 리포트: [KBO 품질](reports/kbo_quality.md) · [Statcast 품질](reports/statcast_quality.md) · [2022년 그래프 재계산 비교](reports/viz2022_compare.md) · [인덱스·파티션 비교](reports/bench_real.md) · [합성 데이터 부하 테스트](reports/bench_load.md)
+
+### 2022년 분석을 다시 계산하기
+
+2022년에 plotly로 만든 그래프 75개에서 팀 평균 값 5,382개를 뽑고, 같은 기준을 [SQL](sql/queries/08_starters_vs_bench.sql)로 옮겨 다시 계산했다. 구단·시즌별 값 2,976개 가운데 2,792개가 일치했다. 나머지는 경기 수 동점과, 이름만으로 표를 이어 붙여 동명이인의 기록이 섞인 곳이 대부분이었다. 이 DB는 선수를 이름이 아닌 ID로 연결하고, 누구인지 구분할 수 없는 행은 격리한다.
 
 ## 흐름
 
@@ -139,7 +143,7 @@ Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 
 
 ## 테스트
 
-84개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
+88개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
 
 - **오류 주입**: 잘못된 값을 일부러 넣어 규칙마다 걸리는지, 나머지 행은 적재되는지
 - **멱등성**: 두 번 적재해도 그대로인지, 고친 행과 사라진 행이 반영되는지

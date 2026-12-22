@@ -11,3 +11,4 @@ reports/private/
 *.egg-info/
 .claude/
 CLAUDE.md
+.playwright-mcp/

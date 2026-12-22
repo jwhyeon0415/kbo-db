@@ -24,7 +24,7 @@ def test_public_file_has_only_team_level_tables():
     with sqlite3.connect(DB) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         columns = {c[1] for t in tables for c in conn.execute(f"PRAGMA table_info({t})")}
-    assert tables == set(EXPORTS)
+    assert tables == set(EXPORTS) | {"viz2022"}
     assert not {c for c in columns if any(w in c for w in ("player", "pitcher_id", "batter", "mlbam"))}
 
 
@@ -41,7 +41,24 @@ def test_public_endpoints(client):
     assert "KBO DB" in client.get("/").text
     assert client.get("/seasons/1900/standings").status_code == 404
     assert client.get("/players/1").status_code == 404
-    assert "s-maxage" in client.get("/teams").headers["cache-control"]
+    assert "max-age=0, s-maxage" in client.get("/teams").headers["cache-control"]
+
+
+def test_viz2022(client):
+    def get(**params):
+        return client.get("/viz2022/values", params=params)
+
+    season = get(view="season", season=2021, grp="subs").json()
+    assert {r["rank"] for r in season} == set(range(1, 11)) and len({r["metric"] for r in season}) == 6
+    doosan = get(view="team", team="두산").json()
+    assert [r["value_2022"] for r in doosan if r["metric"] == "rank"][-1] == 9
+    assert all(r["value_2022"] == r["value_db"] for r in doosan if r["metric"] == "rank")
+    assert {r["metric"] for r in get(view="role", team="KT").json()} == {"role_hit", "role_defence", "role_run"}
+    assert get(view="team").status_code == 422
+    assert get(view="team", team="없는팀").status_code == 404
+    for path in ("/viz2022", "/site.css", "/charts.js"):
+        assert client.get(path).status_code == 200
+    assert client.get("/public.sqlite").status_code in (404, 422)
 
 
 @pytest.mark.db

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from kbo_db.config import ROOT, SQL_DIR
 from kbo_db.db import connect
+from kbo_db.viz2022 import public_rows
 
 OUT = ROOT / "public_api" / "public.sqlite"
 
@@ -50,6 +51,11 @@ def export(conn, out: Path = OUT) -> dict[str, int]:
             lite.execute(f"CREATE TABLE {table} ({', '.join(names)})")
             lite.executemany(f"INSERT INTO {table} VALUES ({', '.join('?' * len(names))})", rows)
             counts[table] = len(rows)
+        # 2022년 그래프의 팀 평균 값과 다시 계산한 값
+        lite.execute("CREATE TABLE viz2022 (view, grp, team, season, rank, metric, value_2022, value_db)")
+        rows = public_rows(conn)
+        lite.executemany("INSERT INTO viz2022 VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        counts["viz2022"] = len(rows)
         lite.execute("CREATE INDEX team_seasons_season ON team_seasons (season)")
     lite.close()
     return counts

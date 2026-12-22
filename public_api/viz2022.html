@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2022년 시각화 · KBO DB</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<main>
+  <nav aria-label="화면"><a href="/">KBO DB</a><a href="/viz2022" aria-current="page">2022년 시각화</a><a href="/docs">API 문서</a><a href="https://github.com/jwhyeon0415/kbo-db">소스 코드</a></nav>
+  <h1>주전과 교체 선수의 기록은 팀 순위와 함께 움직였을까</h1>
+  <p>2022년 프로젝트에서 만든 그래프 75개의 값입니다. 같은 기준을 SQL로 옮겨 DB에서 다시 계산한 값을 점으로 겹쳤습니다. 점이 선에서 벗어난 곳은 당시 표에 동명이인이 섞였거나, 경기 수가 같아 주전이 달라진 곳입니다.
+    <a href="https://github.com/jwhyeon0415/kbo-db/blob/main/reports/viz2022_compare.md">비교 리포트</a></p>
+  <div class="filters">
+    <label>보기 <select id="view"><option value="team">구단별 흐름</option><option value="season">연도별 순위</option><option value="role">교체 선수 역할</option></select></label>
+    <label id="team-box">구단 <select id="team"></select></label>
+    <label id="season-box">시즌 <select id="season"></select></label>
+    <label id="grp-box">선수 <select id="grp"><option value="main">주전 (경기 수 상위 9명)</option><option value="subs">교체 (나머지)</option></select></label>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="charts" id="charts" aria-live="polite"></div>
+  <details><summary>표로 보기</summary><div class="scroll"><table id="table"></table></div></details>
+  <h2>계산 기준</h2>
+  <p>타율, OPS, 득점권타율, 수비율, 도루성공률은 선수 값의 단순 평균이고 도루 시도는 합계입니다. 팀 공식 기록과는 다릅니다. 역할 비율은 교체 선수 가운데 타율·수비율·도루성공률 값이 있는 선수의 비율입니다. 순위는 포스트시즌까지 반영한 최종 순위이며 2022년만 정규시즌 순위입니다.</p>
+</main>
+<script src="/charts.js"></script>
+<script>
+const METRICS = {
+  rank: ["순위", 0], avg: ["타율", 3], ops: ["OPS", 3], risp: ["득점권타율", 3], fpct: ["수비율", 3], sb_pct: ["도루성공률(%)", 1], sba: ["도루 시도", 0],
+  role_hit: ["타격 기록이 있는 비율(%)", 0], role_defence: ["수비 기록이 있는 비율(%)", 0], role_run: ["도루 시도가 있는 비율(%)", 0],
+};
+const TEAMS = ["두산", "KIA", "KT", "LG", "NC", "SSG", "롯데", "삼성", "키움", "한화", "현대"];
+TEAMS.forEach((t) => $("team").add(new Option(t, t)));
+for (let y = 2022; y >= 2002; y--) $("season").add(new Option(y, y));
+const saved = new URLSearchParams(location.search);
+for (const id of ["view", "team", "season", "grp"]) if ([...$(id).options].some((o) => o.value === saved.get(id))) $(id).value = saved.get(id);
+
+const key = (mark) => {
+  const svg = el("svg", { viewBox: "0 0 22 12", "aria-hidden": "true" });
+  svg.append(mark === "line" ? el("line", { x1: 0, x2: 22, y1: 6, y2: 6, style: "stroke:var(--s1);stroke-width:2" }) : el("circle", { cx: 11, cy: 6, r: 4, style: "fill:var(--s2)" }));
+  return svg;
+};
+$("legend").append(el("span", {}, key("line"), "2022년 당시 값"), el("span", {}, key("dot"), "DB에서 다시 계산한 값"));
+
+let latest = 0;
+async function draw() {
+  const now = ++latest, view = $("view").value, bySeason = view === "season";
+  $("team-box").hidden = bySeason; $("season-box").hidden = !bySeason; $("grp-box").hidden = view === "role";
+  const params = new URLSearchParams({ view, grp: $("grp").value });
+  params.set(bySeason ? "season" : "team", bySeason ? $("season").value : $("team").value);
+  history.replaceState(null, "", `?${params}`);
+  $("charts").classList.add("loading");
+  let rows;
+  try { rows = await get(`/viz2022/values?${params}`); } catch { rows = null; }
+  if (now !== latest) return;
+  $("charts").classList.remove("loading");
+  if (!rows) { $("charts").textContent = "값을 불러오지 못했습니다. 잠시 뒤 다시 골라 주세요."; $("table").replaceChildren(); return; }
+  const at = (r) => (bySeason ? r.rank : r.season), scale = view === "role" ? 100 : 1;
+  const xs = [...new Set(rows.map(at))].sort((a, b) => a - b);
+  const xLabel = (x) => { if (!bySeason) return `${x}년`; const r = rows.find((q) => q.rank === x); return `${x}위${r.team ? ` ${r.team}` : " (공동 순위)"}`; };
+  const shown = Object.entries(METRICS).filter(([m]) => rows.some((r) => r.metric === m));
+  const values = (m, field) => xs.map((x) => { const v = rows.find((r) => r.metric === m && at(r) === x)?.[field]; return v === undefined || v === null ? null : v * scale; });
+  $("charts").replaceChildren(...shown.map(([m, [title, digits]]) => lineChart({
+    title: bySeason ? `순위별 ${title}` : title, xs, xLabel, invert: m === "rank", format: (v) => v.toFixed(digits),
+    ...(m === "rank" ? { min: 0.6, max: 10.4, at: [1, 4, 7, 10] } : m.startsWith("role") ? { min: 0, max: 100 } : {}),
+    series: [{ name: "2022년 당시", color: "var(--s1)", values: values(m, "value_2022"), mark: "line" }, { name: "다시 계산", color: "var(--s2)", values: values(m, "value_db"), mark: "dot" }],
+  })));
+  fill($("table"), [[bySeason ? "순위" : "시즌", (i) => xLabel(xs[i]), "l"], ...shown.flatMap(([m, [title, digits]]) => {
+    const a = values(m, "value_2022"), b = values(m, "value_db");
+    return [[`${title} 당시`, (i) => fixed(a[i], digits)], ["다시 계산", (i) => fixed(b[i], digits)]];
+  })], xs.map((_, i) => i));
+}
+for (const id of ["view", "team", "season", "grp"]) $(id).addEventListener("change", draw);
+draw();
+</script>
+</body>
+</html>

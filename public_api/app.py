@@ -3,7 +3,7 @@
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -18,10 +18,13 @@ app = FastAPI(
 
 @app.middleware("http")
 async def cache(request, call_next):
-    """배포할 때만 바뀌는 데이터라 CDN이 오래 들고 있어도 된다. 새로 배포하면 캐시는 비워진다."""
+    """배포할 때만 바뀌는 데이터라 CDN이 오래 들고 있어도 된다. 새로 배포하면 캐시는 비워진다.
+
+    브라우저는 매번 확인하게 해서 새 화면에 옛 스타일이 섞이지 않게 한다.
+    """
     response = await call_next(request)
     if response.status_code == 200:
-        response.headers["Cache-Control"] = "public, max-age=300, s-maxage=86400"
+        response.headers["Cache-Control"] = "public, max-age=0, s-maxage=86400"
     return response
 
 
@@ -40,6 +43,19 @@ def found(rows: list[dict]) -> list[dict]:
 @app.get("/", include_in_schema=False)
 def home() -> FileResponse:
     return FileResponse(HERE / "index.html")
+
+
+@app.get("/viz2022", include_in_schema=False)
+def viz2022_page() -> FileResponse:
+    return FileResponse(HERE / "viz2022.html")
+
+
+@app.get("/{name}.{kind}", include_in_schema=False)
+def asset(name: Literal["site", "charts"], kind: Literal["css", "js"]) -> FileResponse:
+    path = HERE / f"{name}.{kind}"
+    if not path.exists():
+        raise HTTPException(404, "없는 파일입니다")
+    return FileResponse(path)
 
 
 @app.get("/health")
@@ -69,6 +85,26 @@ def franchise(franchise_id: int) -> list[dict]:
 def pitch_mix(season: Annotated[int, Query(ge=2008, le=2100)]) -> list[dict]:
     """MLB 정규시즌의 구종별 구성비와 평균 구속·회전수."""
     return found(query("SELECT * FROM pitch_mix WHERE season = ? ORDER BY pitches DESC", season))
+
+
+@app.get("/viz2022/values")
+def viz2022(
+    view: Literal["season", "team", "role"],
+    season: int | None = None,
+    team: str | None = None,
+    grp: Literal["main", "subs"] = "main",
+) -> list[dict]:
+    """2022년 프로젝트의 그래프 값과 DB에서 다시 계산한 값. season은 시즌, team과 role은 구단으로 고른다."""
+    column, key = ("season", season) if view == "season" else ("team", team)
+    if key is None:
+        raise HTTPException(422, f"{column} 값이 필요합니다")
+    return found(
+        query(
+            "SELECT team, season, rank, metric, value_2022, value_db FROM viz2022"
+            f" WHERE view = ? AND grp = ? AND {column} = ? ORDER BY metric, season, rank",
+            view, "subs" if view == "role" else grp, key,
+        )
+    )  # fmt: skip
 
 
 @app.get("/quality")
