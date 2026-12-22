@@ -128,6 +128,7 @@ def test_api(conn, season_blocks, test_db_url, monkeypatch):
         table = client.get("/seasons/2010/standings").json()
         assert [(r["team"], r["regular_rank"]) for r in table] == [("두산", 1), ("LG", 2)]
         assert table[0]["hr"] == 30
+        assert isinstance(table[0]["avg"], float) and isinstance(table[0]["era"], float)
         assert client.get("/seasons/1990/standings").status_code == 404
         (found,) = client.get("/players", params={"name": "가타자일"}).json()
         seasons = client.get(f"/players/{found['player_id']}").json()["batting"]

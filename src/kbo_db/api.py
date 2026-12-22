@@ -8,9 +8,15 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from psycopg.rows import dict_row
+from psycopg.types.numeric import FloatLoader
 from psycopg_pool import ConnectionPool
 
 from kbo_db.config import DATABASE_URL, SQL_DIR
+
+
+def numbers_as_float(conn) -> None:
+    """numeric을 그대로 두면 JSON에 "0.255"처럼 문자열로 나간다."""
+    conn.adapters.register_loader("numeric", FloatLoader)
 
 
 @asynccontextmanager
@@ -18,7 +24,11 @@ async def lifespan(app: FastAPI):
     # 조회 전용 연결. 코드에 실수가 있어도 이 API로는 데이터를 바꿀 수 없다.
     options = "-c default_transaction_read_only=on -c statement_timeout=5000"
     with ConnectionPool(
-        DATABASE_URL, min_size=1, max_size=5, kwargs={"row_factory": dict_row, "options": options}
+        DATABASE_URL,
+        min_size=1,
+        max_size=5,
+        kwargs={"row_factory": dict_row, "options": options},
+        configure=numbers_as_float,
     ) as p:
         app.state.pool = p
         yield

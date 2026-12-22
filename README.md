@@ -2,6 +2,8 @@
 
 KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인.
 
+**[공개 화면](https://kbo-db.vercel.app)** · **[API 문서](https://kbo-db.vercel.app/docs)**
+
 2022년에 분석용으로 모아 둔 엑셀 파일은 같은 자료가 여러 벌이고 군데군데 틀려 있었다. 이 저장소는 그 파일을 골라내고, 표준화하고, 검사해서 관계형 DB로 옮긴다. 같은 구조로 하루 단위로 쌓이는 투구 추적 데이터도 수집·적재한다.
 
 공개 범위: 코드, 팀 단위 집계, 품질·성능 리포트. 원본 파일과 선수별 KBO 기록은 저장소에 없다.
@@ -118,6 +120,8 @@ KBO 적재(`python -m kbo_db.kbo.load`)는 공개하지 않은 원본이 `data/r
 ```bash
 uvicorn app:app --app-dir public_api
 ```
+
+Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 때 이 저장소의 고정된 커밋에서 `public_api`를 받아 해시를 확인한다.
 
 ## 분석 쿼리
 

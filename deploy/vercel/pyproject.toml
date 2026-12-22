@@ -1,0 +1,8 @@
+[project]
+name = "kbo-db-public"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115"]
+
+[tool.vercel.scripts]
+build = "python build.py"
