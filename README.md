@@ -76,6 +76,8 @@ flowchart LR
 
 장애는 미리 정한 7종류이고 업체 B의 오차도 직접 넣은 것이라, 처음 보는 문제나 실제 장비에서도 같은 결과가 나온다는 뜻은 아니다.
 
+[공개 화면](https://kbo-db.vercel.app)에서 14일을 하루씩 볼 수 있다. 날짜를 고르면 단계별 실행 횟수와 그날 장애의 감지, 영향, 조치가 나온다. 예: [단위가 바뀐 9월 19일](https://kbo-db.vercel.app/?day=2026-09-19). 화면의 시각은 시애틀 현지 시각이다.
+
 기록: [14일 시연](reports/scenario_demo.md) · [시즌 전체 재현](reports/scenario_season.md) · [현업 요청 3건](docs/requests.md) · [운영 안내서](docs/operations.md)
 
 ### 지난 날짜를 다시 처리하기
@@ -230,7 +232,7 @@ Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 
 
 ## 테스트
 
-159개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
+160개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
 
 - **오류 주입**: 잘못된 값을 일부러 넣어 규칙마다 걸리는지, 나머지 행은 적재되는지
 - **멱등성**: 두 번 적재해도 그대로인지, 고친 행과 사라진 행이 반영되는지
