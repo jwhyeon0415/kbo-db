@@ -20,11 +20,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("query", help="파일 이름 앞부분 (예: 03)")
     ap.add_argument("--season", type=int, default=2022)
+    ap.add_argument("--pitcher", type=int, help="MLBAM 투수 ID (06번)")
+    ap.add_argument("--from-season", type=int, default=2024, help="07번")
+    ap.add_argument("--to-season", type=int, default=2026, help="07번")
     args = ap.parse_args()
     text = find(args.query).read_text()
     print(text.split("\n", 1)[0])
     with connect() as conn:
-        cur = conn.execute(text, {"season": args.season} if "%(season)s" in text else None)
+        cur = conn.execute(text, vars(args) if "%(" in text else None)
         print(" | ".join(c.name for c in cur.description))
         for row in cur:
             print(" | ".join("" if v is None else str(v) for v in row))

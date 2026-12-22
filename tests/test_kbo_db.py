@@ -106,9 +106,9 @@ def test_every_query_runs(conn, season_blocks):
     load(conn, *season_blocks)
     for path in sorted((SQL_DIR / "queries").glob("*.sql")):
         text = path.read_text()
-        if "statcast." in text:
-            continue
-        conn.execute(text, {"season": 2011} if "%(season)s" in text else None).fetchall()
+        conn.execute(
+            text, {"season": 2011, "pitcher": 1, "from_season": 2024, "to_season": 2026} if "%(" in text else None
+        ).fetchall()
 
 
 def test_public_report_has_no_player_names(conn, season_blocks):
@@ -135,5 +135,7 @@ def test_api(conn, season_blocks, test_db_url, monkeypatch):
         assert client.get("/players/999999").status_code == 404
         assert client.get("/players").status_code == 422
         assert client.get("/quality").json()["rules"]
+        assert client.get("/statcast/pitch-mix", params={"season": 2025}).status_code == 404
+        assert client.get("/statcast/pitchers/1/arsenal", params={"season": 2025}).status_code == 404
         with api.app.state.pool.connection() as ro, pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
             ro.execute("DELETE FROM kbo.batting")

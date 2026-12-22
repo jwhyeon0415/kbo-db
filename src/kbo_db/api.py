@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from kbo_db.config import DATABASE_URL
+from kbo_db.config import DATABASE_URL, SQL_DIR
 
 
 @asynccontextmanager
@@ -104,3 +104,17 @@ def quality(conn: DB, pipeline: str = "kbo") -> dict:
         (run["run_id"],),
     ).fetchall()
     return run
+
+
+@app.get("/statcast/pitch-mix")
+def pitch_mix(conn: DB, season: Annotated[int, Query(ge=2008, le=2100)]) -> list[dict]:
+    """한 시즌의 구종별 구성비, 평균 구속·회전수."""
+    text = (SQL_DIR / "queries" / "07_pitch_mix.sql").read_text()
+    return rows_or_404(conn.execute(text, {"from_season": season, "to_season": season}).fetchall(), f"{season} 시즌")
+
+
+@app.get("/statcast/pitchers/{mlbam_id}/arsenal")
+def arsenal(mlbam_id: int, conn: DB, season: Annotated[int, Query(ge=2008, le=2100)]) -> list[dict]:
+    """한 투수의 구종별 구사율, 구속, 헛스윙률."""
+    text = (SQL_DIR / "queries" / "06_pitch_arsenal.sql").read_text()
+    return rows_or_404(conn.execute(text, {"pitcher": mlbam_id, "season": season}).fetchall(), "투구 기록")
