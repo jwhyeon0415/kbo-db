@@ -1,14 +1,24 @@
 {
-  "commit": "5c3e78c145fedac58842ccf97f8d25b268135f10",
+  "commit": "cf714f53828a06a614bb7bbda1ad32733a3c4d5b",
   "files": {
-    "analysis.html": "bd487f7a2ba496361469f8c696c4f63c7464865193c98d34131d9f41596e475a",
-    "app.py": "062e5c648e494da95adaae8720e3450237d4c8b48e01323da4f3952b33f5b48e",
+    "about.html": "5ebe19b59d990f7907e2403c14b30f412f175ff5bd4e577f9fdb51f1a38d17ed",
+    "analysis.html": "b2cdf177ccfafdc6d6134130d473343af0219c7b3e22f2e36fae68610fd9306e",
+    "app.css": "596d7a5f776deb4775a0707ac81c6a1eb2f88cb42fc101f19559b4a6231c8c6d",
+    "app.js": "341ee6bcb161d2168c41471e4f457f07ff5d2f26abe7531ca4d0612311d3bde3",
+    "app.py": "cbb0c2270fc78383ccdd743a7215205cf1fa81c3914f8525ae16b6fc898b8127",
     "charts.js": "eb850585a80a8c8eb70f5daeb7df9efd01195feed0f63bf58f97e6e93de2cea3",
-    "index.html": "5ea88438ffe9f2b3eabbc7c106d1e6a7bedf8aa26ff60b26e14c0fc2eb0b9b65",
-    "matchup.html": "75afedcdb1e29958b078cabb483bfbebd89e592e1daae3604afdfcec10ac725a",
-    "pipeline.html": "57a03cea3fc1e75b02d08acd7bb1db113eb5c3bd9555e7036bc9a00cf68c1aef",
+    "dev-analysis.html": "e2874b2c023146e5c43f20476500f1096e44d303b4c22704d511bd77dab7d67a",
+    "dev-index.html": "ceceb6f1853dedecbf30c06aaad7d7a4701dc7b0b91584ff5705649cd9562be9",
+    "dev-matchup.html": "f462b840b61e9ee978e89f47f9fbd03dc3f40d2f7c4f58a1adabac86abf3646f",
+    "dev-pipeline.html": "54d1896808c770d725270629f3892753c6b9a0f5ac7af2b1b62a9e5c0ce2247b",
+    "dev-viz2022.html": "7d67f055fa925a512d77b102884c824092013ccad354c53676d48102354a4c86",
+    "display-OFL.txt": "c324192c8b3a988bae45a9a7e4ac1258b684739003bda114e0523423440457c9",
+    "display.woff2": "34dbd2dee8580d4bc75ccd84705f20b62a5d348ab551ce20e00d7aad7c5753bd",
+    "index.html": "f8ea00ecb32ac8c94f7a2df86e7f433e7142ab92cb47cd259267ac6fcdcf68e3",
+    "layout.html": "bfd6911f3ed2050af303ec241f47fd6f4509256b9f6bff735820c0e385e44636",
+    "matchup.html": "42314796c9bc0f6d95fb684dbd6348fefe7d7ec35a1cd5f3d56431d8fc4a0d58",
+    "ops.html": "7567b114c6c9c2db1fbbccfd87d14e8f19ad2eb7937b80b8fc63b0f7e0f8e618",
     "public.sqlite": "7cd189492dfc835a9ec324994e1bfaf13e26a557e03e3514ddbc2065b4b38e2d",
-    "site.css": "0e9abb06af54dc459c9b479e5f62c659d0a81cf381a2c83e7fd26d8f4f8f3ee4",
-    "viz2022.html": "efe0c7e69364fdfa49208668beb8305f73ee1e6aacae755c7276ba72f4d3d238"
+    "site.css": "dc49d2c08b3646f9bdbff57ef0c4d82537571f5fd990a1bd885dff03d9bf7bfb"
   }
 }
