@@ -50,6 +50,17 @@ def test_public_endpoints(client):
     assert "max-age=0, s-maxage" in client.get("/teams").headers["cache-control"]
 
 
+def test_swagger_examples_can_be_run_as_they_are(client):
+    doc = client.get("/openapi.json").json()
+    for path, methods in doc["paths"].items():
+        params = methods["get"].get("parameters", [])
+        # 선택지가 정해진 값은 Swagger가 첫 항목을 고른다
+        values = {p["name"]: p.get("example", p["schema"].get("enum", [None])[0]) for p in params}
+        assert not [p["name"] for p in params if p["required"] and values[p["name"]] is None], path
+        query = {p["name"]: values[p["name"]] for p in params if p["in"] == "query" and values[p["name"]] is not None}
+        assert client.get(path.format(**values), params=query).status_code == 200, path
+
+
 def test_operation_record_matches_the_reports(client):
     summary = client.get("/ops/summary").json()
     for mode in ("demo", "season"):

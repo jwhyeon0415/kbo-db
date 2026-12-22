@@ -79,6 +79,15 @@ WARN_RULES = {
 }
 
 
+# 규칙 표로 드러나지 않는 변환(move의 형 변환 등)을 바꾸면 올린다
+VERSION = 1
+
+
+def rules() -> str:
+    """지금의 변환·검사 규칙을 나타내는 해시. 날짜마다 저장해 두고, 달라진 날짜를 다시 처리한다."""
+    return hashlib.sha256(json.dumps([VERSION, COLUMNS, REQUIRED, ERROR_RULES, WARN_RULES]).encode()).hexdigest()[:16]
+
+
 class MissingColumns(ValueError):
     """원본에 쓰는 열이 없다. 업체가 형식을 바꿨다는 뜻이라 추측해서 넣지 않고 멈춘다."""
 
@@ -241,11 +250,11 @@ def load_day(conn, run_id: int, day: date, body: bytes, name: str, before_commit
     loaded, quarantined = move(conn, run_id, day, name)
     conn.execute(
         """
-        INSERT INTO statcast.loaded_days (game_date, sha256, source_rows, loaded_rows, quarantined, checks)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO statcast.loaded_days (game_date, sha256, source_rows, loaded_rows, quarantined, checks, rules)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (game_date) DO UPDATE SET sha256 = EXCLUDED.sha256, source_rows = EXCLUDED.source_rows,
             loaded_rows = EXCLUDED.loaded_rows, quarantined = EXCLUDED.quarantined, checks = EXCLUDED.checks,
-            loaded_at = now()
+            rules = EXCLUDED.rules, loaded_at = now()
         """,
         (
             day,
@@ -254,6 +263,7 @@ def load_day(conn, run_id: int, day: date, body: bytes, name: str, before_commit
             loaded,
             quarantined,
             Jsonb({r: [n, failed[r]] for r, n in checked.items()}),
+            rules(),
         ),
     )
     if before_commit:

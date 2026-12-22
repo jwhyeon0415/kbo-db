@@ -2,18 +2,32 @@
 
 import sqlite3
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path as File
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.responses import FileResponse
 
-HERE = Path(__file__).parent
+HERE = File(__file__).parent
 app = FastAPI(
     title="KBO DB 공개 API",
     description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
     version="0.2.0",
 )
+
+
+def openapi_with_examples() -> dict:
+    """예시 값을 Swagger 화면의 입력칸에 채운다. 화면은 schema의 examples가 아니라 parameter의 example을 읽는다."""
+    if not app.openapi_schema:
+        doc = FastAPI.openapi(app)
+        for operation in (o for path in doc["paths"].values() for o in path.values()):
+            for p in operation.get("parameters", []):
+                if examples := p["schema"].get("examples"):
+                    p["example"] = examples[0]
+    return app.openapi_schema
+
+
+app.openapi = openapi_with_examples
 
 
 @app.middleware("http")
@@ -65,19 +79,19 @@ def teams() -> list[dict]:
 
 
 @app.get("/seasons/{season}/standings")
-def standings(season: int) -> list[dict]:
+def standings(season: Annotated[int, Path(examples=[2022])]) -> list[dict]:
     """시즌 순위와 팀 집계. pitcher_wins 등은 소속 선수 기록의 합이라 팀 공식 기록과 조금 다를 수 있다."""
     return found(query("SELECT * FROM team_seasons WHERE season = ? ORDER BY regular_rank", season))
 
 
 @app.get("/franchises/{franchise_id}/seasons")
-def franchise(franchise_id: int) -> list[dict]:
+def franchise(franchise_id: Annotated[int, Path(examples=[1])]) -> list[dict]:
     """한 구단의 시즌별 순위와 집계. 옛 팀명 시즌도 이어서 나온다."""
     return found(query("SELECT * FROM team_seasons WHERE franchise_id = ? ORDER BY season", franchise_id))
 
 
 @app.get("/statcast/pitch-mix")
-def pitch_mix(season: Annotated[int, Query(ge=2008, le=2100)]) -> list[dict]:
+def pitch_mix(season: Annotated[int, Query(ge=2008, le=2100, examples=[2026])]) -> list[dict]:
     """MLB 정규시즌의 구종별 구성비와 평균 구속·회전수."""
     return found(query("SELECT * FROM pitch_mix WHERE season = ? ORDER BY pitches DESC", season))
 
@@ -85,8 +99,8 @@ def pitch_mix(season: Annotated[int, Query(ge=2008, le=2100)]) -> list[dict]:
 @app.get("/viz2022/values")
 def viz2022(
     view: Literal["season", "team", "role"],
-    season: int | None = None,
-    team: str | None = None,
+    season: Annotated[int | None, Query(description="view=season일 때", examples=[2021])] = None,
+    team: Annotated[str | None, Query(description="view=team, role일 때", examples=["두산"])] = None,
     grp: Literal["main", "subs"] = "main",
 ) -> list[dict]:
     """2022년 프로젝트의 그래프 값과 DB에서 다시 계산한 값. season은 시즌, team과 role은 구단으로 고른다."""

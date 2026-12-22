@@ -9,6 +9,7 @@
 
 import os
 import secrets
+import threading
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from typing import Annotated
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
     app.state.pools = {"main": pool(DATABASE_URL, size), "scenario": pool(SCENARIO_URL, size)}
     for p in app.state.pools.values():
         p.open()
+    league.saved.clear()
     yield
     for p in app.state.pools.values():
         p.close()
@@ -78,6 +80,20 @@ app = FastAPI(
     lifespan=lifespan,
     dependencies=[Depends(allow)],
 )
+
+
+def openapi_with_examples() -> dict:
+    """예시 값을 Swagger 화면의 입력칸에 채운다. 화면은 schema의 examples가 아니라 parameter의 example을 읽는다."""
+    if not app.openapi_schema:
+        doc = FastAPI.openapi(app)
+        for operation in (o for path in doc["paths"].values() for o in path.values()):
+            for p in operation.get("parameters", []):
+                if examples := p["schema"].get("examples"):
+                    p["example"] = examples[0]
+    return app.openapi_schema
+
+
+app.openapi = openapi_with_examples
 
 
 def error(status: int, message: str, details: list | None = None) -> JSONResponse:
@@ -127,6 +143,29 @@ def found(rows: list[dict], what: str) -> list[dict]:
     if not rows:
         raise HTTPException(404, f"{what}을(를) 찾을 수 없습니다")
     return rows
+
+
+class UntilNextLoad:
+    """적재할 때만 바뀌는 무거운 집계를 다음 적재까지 들고 있는다.
+
+    적재 번호가 그대로면 저장한 답을 쓴다. 같은 답을 여러 요청이 동시에 계산하지 않도록 한 요청만 계산하고 나머지는 기다린다.
+    """
+
+    def __init__(self):
+        self.saved: dict = {}
+        self.locks: dict = {}
+
+    def get(self, conn, key, compute):
+        last = conn.execute(
+            "SELECT max(run_id) AS n FROM ops.load_runs WHERE pipeline = 'statcast' AND status = 'success'"
+        ).fetchone()["n"]
+        with self.locks.setdefault(key, threading.Lock()):
+            if key not in self.saved or self.saved[key][0] != last:
+                self.saved[key] = (last, compute())
+            return self.saved[key][1]
+
+
+league = UntilNextLoad()
 
 
 def sql(folder: str, number: str) -> str:
@@ -219,9 +258,10 @@ Mlbam = Annotated[int, Path(ge=1, le=2**31 - 1, description="MLBAM 선수 번호
 
 @app.get("/statcast/pitch-mix", tags=["Statcast"])
 def pitch_mix(conn: DB, season: Season) -> list[dict]:
-    """한 시즌의 구종별 구성비, 평균 구속·회전수."""
+    """한 시즌의 구종별 구성비, 평균 구속·회전수. 시즌 전체를 읽는 집계라 다음 적재까지 결과를 다시 쓴다."""
+    args = {"from_season": season, "to_season": season}
     return found(
-        conn.execute(sql("queries", "07"), {"from_season": season, "to_season": season}).fetchall(), f"{season} 시즌"
+        league.get(conn, season, lambda: conn.execute(sql("queries", "07"), args).fetchall()), f"{season} 시즌"
     )
 
 

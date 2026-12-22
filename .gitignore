@@ -12,3 +12,4 @@ reports/private/
 .claude/
 CLAUDE.md
 .playwright-mcp/
+.tools/

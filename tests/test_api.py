@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from kbo_db import api
 from kbo_db.config import DATABASE_URL, SCENARIO_URL
+from kbo_db.db import load_run
 from kbo_db.kbo.load import load
 
 db = pytest.mark.db
@@ -63,6 +64,31 @@ def test_pages_cover_everything_once(client, conn):
         if not after:
             break
     assert len(seen) == 30 and seen == sorted(set(seen))
+
+
+@db
+def test_league_summary_is_reused_until_the_next_load(client, conn):
+    def add(number, kind):
+        conn.execute(
+            "INSERT INTO statcast.pitches (game_date, game_pk, pitcher, batter, at_bat_number, pitch_number, inning,"
+            " outs_when_up, balls, strikes, is_top, stand, p_throws, pitch_type, type, description)"
+            " VALUES ('2026-05-01', 1, 1, 2, 1, %s, 1, 0, 0, 0, true, 'L', 'R', %s, 'S', 'foul')",
+            (number, kind),
+        )
+        conn.commit()
+
+    def kinds():
+        return {r["pitch_type"] for r in client.get("/statcast/pitch-mix", params={"season": 2026}).json()}
+
+    conn.execute("INSERT INTO statcast.players VALUES (1, 'x'), (2, 'y')")
+    conn.execute("INSERT INTO statcast.games VALUES (1, '2026-05-01', 'A', 'B')")
+    add(1, "FF")
+    assert kinds() == {"FF"}
+    add(2, "SL")
+    assert kinds() == {"FF"}  # 적재가 끝났다는 기록이 없으면 저장한 답을 쓴다
+    with load_run(conn, "statcast"):
+        pass
+    assert kinds() == {"FF", "SL"}
 
 
 @db
@@ -134,6 +160,10 @@ def examples():
 
 def test_every_required_parameter_has_an_example():
     assert len(list(examples())) == 17
+    for methods in api.app.openapi()["paths"].values():
+        for p in methods["get"].get("parameters", []):
+            if p["required"]:
+                assert "example" in p, f"{p['name']}: Swagger 입력칸이 비어 있게 됨"
 
 
 @db

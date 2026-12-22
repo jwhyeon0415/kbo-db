@@ -57,5 +57,6 @@ def test_restore_never_overwrites_and_broken_file_fails(filled, tmp_path):
 def test_only_recent_backups_are_kept(tmp_path):
     for i in range(1, 6):
         (tmp_path / f"kbo_2026070{i}T060000.dump").touch()
-    assert backup.prune(tmp_path, keep=3) == ["kbo_20260701T060000.dump", "kbo_20260702T060000.dump"]
-    assert len(list(tmp_path.iterdir())) == 3
+    (tmp_path / "kbo_scenario_20260101T060000.dump").touch()  # 이름이 비슷한 다른 DB의 백업
+    assert backup.prune(tmp_path, "kbo", keep=3) == ["kbo_20260701T060000.dump", "kbo_20260702T060000.dump"]
+    assert len(list(tmp_path.iterdir())) == 4

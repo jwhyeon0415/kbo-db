@@ -91,9 +91,10 @@ def drop(url: str, name: str) -> None:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
-def prune(directory: Path, keep: int = KEEP) -> list[str]:
-    """이름(시각)순으로 최근 keep개만 남긴다."""
-    old = sorted(directory.glob("*.dump"))[:-keep] if keep else []
+def prune(directory: Path, dbname: str, keep: int = KEEP) -> list[str]:
+    """이 DB의 백업을 이름(시각)순으로 최근 keep개만 남긴다. 같은 폴더에 있는 다른 DB의 백업은 건드리지 않는다."""
+    mine = [p for p in directory.glob("*.dump") if re.fullmatch(re.escape(dbname) + r"_\d{8}T\d{6}\.dump", p.name)]
+    old = sorted(mine)[:-keep] if keep else []
     for path in old:
         path.unlink()
     return [p.name for p in old]
@@ -120,7 +121,8 @@ def backup(
     url: str, directory: Path = BACKUP_DIR, now: datetime | None = None, check: bool = True, keep: int = KEEP
 ) -> dict:
     now = now or datetime.now(UTC)
-    path = directory / f"{conninfo.conninfo_to_dict(url)['dbname']}_{now:%Y%m%dT%H%M%S}.dump"
+    name = conninfo.conninfo_to_dict(url)["dbname"]
+    path = directory / f"{name}_{now:%Y%m%dT%H%M%S}.dump"
     seconds = dump(url, path)
     result = {"file": path.name, "bytes": path.stat().st_size, "dump_seconds": round(seconds, 2)}
     if check:  # 백업 이력을 적기 전에 대조해야 원본과 백업이 같은 상태다
@@ -131,7 +133,7 @@ def backup(
             (path.name, now, result["bytes"], result["dump_seconds"], result.get("restore_seconds"),
              not result["different"] if check else None, Jsonb(result)),
         )  # fmt: skip
-    result["removed"] = prune(directory, keep)
+    result["removed"] = prune(directory, name, keep)
     return result
 
 

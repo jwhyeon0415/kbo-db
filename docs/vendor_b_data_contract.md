@@ -39,6 +39,7 @@ Vendor B is fictional and its data is **synthetic**. The machine-readable versio
 | More than half of the rows break a rule | The whole file is rejected |
 | Median speed differs from the league feed by more than 5 mph | The day is put on hold. A range check cannot catch mph sent as km/h, because 95 is a valid km/h value |
 | A player cannot be matched to exactly one person | The pitches are kept but not linked until a person confirms the match |
+| Two games between the same teams on one day (doubleheader) | The file has no game number, so we cannot tell them apart. The day is put on hold instead of guessing |
 
 ## Questions we would ask before signing
 
@@ -47,3 +48,4 @@ Vendor B is fictional and its data is **synthetic**. The machine-readable versio
 3. Are warm-up pitches included, and can they be flagged?
 4. How often is each device calibrated, and can we get the calibration log?
 5. Will `pitcher_id` stay the same if a name is corrected?
+6. Can a game number be added for doubleheaders?

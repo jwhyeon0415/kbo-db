@@ -70,6 +70,9 @@ export DATABASE_URL=postgresql://kbo:kbo@localhost:55432/kbo_restored
 python -m kbo_db.statcast.load
 ```
 
+이 순서대로 연습한 결과(2026-12-22, 전체 DB 435만 행, 백업 파일 127MB): 복구 14초, 백업 뒤에 들어온 하루 채우기 2초. 채운 뒤의 투구 214만 행은 원본과 해시까지 같았다. 연습용 DB는 `docker exec kbo-db-postgres dropdb -U kbo kbo_restored`로 지운다.
+
+
 새 서버에 복구할 때는 역할이 먼저 있어야 한다. `python -m kbo_db.migrate`를 빈 DB에 한 번 실행하면 만들어진다.
 
 ## 스키마 바꾸기
@@ -77,3 +80,15 @@ python -m kbo_db.statcast.load
 1. `sql/migrations/`에 다음 번호로 `0005_이름.sql`과 되돌리는 `0005_이름.down.sql`을 만든다. 적용한 파일은 고치지 않는다.
 2. `pytest tests/test_migrate.py`: 빈 DB와 쓰던 DB가 같은 구조가 되는지, 되돌려지는지 확인한다.
 3. 백업한 뒤 `python -m kbo_db.migrate`. 문제가 있으면 `python -m kbo_db.migrate --to 4`로 되돌린다.
+
+## 지난 날짜 다시 처리
+
+검사 규칙이나 변환(`src/kbo_db/statcast/load.py`의 `COLUMNS`, `ERROR_RULES`, `WARN_RULES`)을 바꾸면, 원본이 그대로라 평소 적재는 지난 날짜를 건너뛴다. 새 규칙을 지난 날짜에도 적용하려면 다시 처리한다. 표에 드러나지 않는 변환을 바꿨다면 같은 파일의 `VERSION`을 올린다.
+
+```bash
+python -m kbo_db.statcast.reprocess                                              # 옛 규칙으로 처리한 날짜가 며칠인지
+python -m kbo_db.statcast.reprocess --from 2026-09-01 --to 2026-09-30 --dry-run  # 바뀔 투구 수 미리 보기
+python -m kbo_db.statcast.reprocess --from 2026-09-01 --to 2026-09-30 --run
+```
+
+처리하는 동안에도 조회할 수 있고, 멈추면 다시 실행해 남은 날짜부터 이어 간다. 투구가 빠지거나 늘어난 날짜는 업체 B 연결도 다시 해야 한다. 지운 투구는 `ops.corrections`에서 되찾을 수 있다. [처리하는 동안의 조회 측정](../reports/reprocess.md)
