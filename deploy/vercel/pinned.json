@@ -1,13 +1,14 @@
 {
-  "commit": "ab14f43aeaf834e91ad3fbca9823336b396bdb22",
+  "commit": "5c3e78c145fedac58842ccf97f8d25b268135f10",
   "files": {
-    "analysis.html": "b42f783290ece93b6855607b8a8da7edaf7cb2165d58fc44e14592adb306754d",
-    "app.py": "c7cdbc1e507e7cdf8b4e3a125649381972395aca1fe8fbf1ae4a8ac622ea032b",
-    "charts.js": "39aa58085f1bc2908cec678082a56080a0ff0b93952fe6749f0461ed9aa2a3f9",
-    "index.html": "8808aa58287d1084d2fe92adc2d784ff7a28371de0830770662ae4fb25e188d4",
-    "pipeline.html": "f0ae045a9141c6751e172ee7de197e4a3337873eb5f92f7358a895c4e7f1d1a0",
-    "public.sqlite": "bbed51752c3af7f39b52616fc6251c686a6534c5712561a8ef80db49dc519125",
-    "site.css": "26a00a4962a4e7e811cc7b4d5c993c42ff8e6dac0b7892217861c932743a071c",
-    "viz2022.html": "847a4e7ff5e5c5c51a12ff5a3b5f320d8c0f4a3a9d83327cdf25dc363379b6b9"
+    "analysis.html": "bd487f7a2ba496361469f8c696c4f63c7464865193c98d34131d9f41596e475a",
+    "app.py": "062e5c648e494da95adaae8720e3450237d4c8b48e01323da4f3952b33f5b48e",
+    "charts.js": "eb850585a80a8c8eb70f5daeb7df9efd01195feed0f63bf58f97e6e93de2cea3",
+    "index.html": "5ea88438ffe9f2b3eabbc7c106d1e6a7bedf8aa26ff60b26e14c0fc2eb0b9b65",
+    "matchup.html": "75afedcdb1e29958b078cabb483bfbebd89e592e1daae3604afdfcec10ac725a",
+    "pipeline.html": "57a03cea3fc1e75b02d08acd7bb1db113eb5c3bd9555e7036bc9a00cf68c1aef",
+    "public.sqlite": "7cd189492dfc835a9ec324994e1bfaf13e26a557e03e3514ddbc2065b4b38e2d",
+    "site.css": "0e9abb06af54dc459c9b479e5f62c659d0a81cf381a2c83e7fd26d8f4f8f3ee4",
+    "viz2022.html": "efe0c7e69364fdfa49208668beb8305f73ee1e6aacae755c7276ba72f4d3d238"
   }
 }
