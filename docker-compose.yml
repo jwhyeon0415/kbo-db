@@ -1,0 +1,27 @@
+name: kbo-db
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: kbo-db-postgres
+    environment:
+      POSTGRES_USER: kbo
+      POSTGRES_PASSWORD: kbo   # 로컬 개발용
+      POSTGRES_DB: kbo
+    ports:
+      - "127.0.0.1:55432:5432"
+    shm_size: 512mb
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c maintenance_work_mem=512MB
+      -c max_wal_size=4GB
+      -c track_io_timing=on
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kbo -d kbo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:
