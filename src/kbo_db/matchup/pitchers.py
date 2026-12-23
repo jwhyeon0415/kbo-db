@@ -5,6 +5,12 @@ from dataclasses import dataclass, field
 
 OURS, THEIRS, OTHERS = "우리 팀", "상대 팀", "다른 팀"
 
+# 지어낸 이름. 1982~2022년 KBO 선수와 겹치지 않는 것을 확인했다.
+# 화면을 캡처하거나 API 값만 옮겨도 실제 선수로 보이지 않게 표시를 이름에 붙여 둔다.
+SIM = " (SIM)"
+STARTER_NAMES = "서이안 차도결 문해율 배시온 노하람 임도율 하율찬 조은결 신이든 우태린".split()
+BULLPEN_NAMES = "고해준 정라온 한지율 안리한 전하랑 구은찬 민재하 심이건 곽시율 성하진 추이현 석지안 여민혁 연제하 기태율 표선우".split()
+
 
 @dataclass(frozen=True)
 class Pitcher:
@@ -36,15 +42,15 @@ class Pitcher:
 
 
 STARTERS = [
-    Pitcher(1, "가상 선발 1", THEIRS, "R", {"FF": 1.1, "SL": 1.5, "CU": 1.3, "CH": 0.5}, 0.4,
+    Pitcher(1, STARTER_NAMES[0] + SIM, THEIRS, "R", {"FF": 1.1, "SL": 1.5, "CU": 1.3, "CH": 0.5}, 0.4,
             two={"SL": 1.7}, first={"FF": 1.3}, whiff={"SL": 1.25}, limit=96),
-    Pitcher(2, "가상 선발 2", THEIRS, "L", {"SI": 1.4, "CH": 1.5, "SL": 0.9, "FF": 0.5}, -1.6,
+    Pitcher(2, STARTER_NAMES[1] + SIM, THEIRS, "L", {"SI": 1.4, "CH": 1.5, "SL": 0.9, "FF": 0.5}, -1.6,
             first={"SI": 1.5}, versus={"R/CH": 1.5, "L/SL": 1.6}, whiff={"CH": 1.2}, limit=90),
-    Pitcher(3, "가상 선발 3", THEIRS, "R", {"FF": 0.8, "FC": 2.2, "FS": 5.0, "CU": 0.8}, 0.8,
+    Pitcher(3, STARTER_NAMES[2] + SIM, THEIRS, "R", {"FF": 0.8, "FC": 2.2, "FS": 5.0, "CU": 0.8}, 0.8,
             two={"FS": 1.8}, first={"FC": 1.4}, whiff={"FS": 1.1}, fade=(3, -1.7), limit=92),
-    Pitcher(4, "가상 선발 4", THEIRS, "R", {"FF": 1.0, "ST": 1.5, "CH": 1.0}, limit=88),
-    Pitcher(5, "가상 선발 5", THEIRS, "L", {"FF": 1.2, "CU": 1.5, "CH": 1.0}, -0.8, limit=85),
-    *(Pitcher(5 + i, f"가상 선발 {5 + i}", OURS, "RRLRL"[i - 1], {"FF": 1.0, "SL": 1.0, "CH": 1.0}, limit=90) for i in range(1, 6)),
+    Pitcher(4, STARTER_NAMES[3] + SIM, THEIRS, "R", {"FF": 1.0, "ST": 1.5, "CH": 1.0}, limit=88),
+    Pitcher(5, STARTER_NAMES[4] + SIM, THEIRS, "L", {"FF": 1.2, "CU": 1.5, "CH": 1.0}, -0.8, limit=85),
+    *(Pitcher(5 + i, STARTER_NAMES[4 + i] + SIM, OURS, "RRLRL"[i - 1], {"FF": 1.0, "SL": 1.0, "CH": 1.0}, limit=90) for i in range(1, 6)),
 ]  # fmt: skip
 
 
@@ -56,7 +62,7 @@ def bullpen() -> list[Pitcher]:
     for i in range(16):
         kinds = rng.choice(sets)
         out.append(
-            Pitcher(21 + i, f"가상 불펜 {i + 1}", OURS if i < 8 else THEIRS, "RRLRRLRR"[i % 8],
+            Pitcher(21 + i, BULLPEN_NAMES[i] + SIM, OURS if i < 8 else THEIRS, "RRLRRLRR"[i % 8],
                     {t: rng.uniform(0.8, 1.6) for t in kinds}, rng.uniform(-1.0, 1.8), limit=30)
         )  # fmt: skip
     return out

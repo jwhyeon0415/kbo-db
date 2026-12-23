@@ -49,15 +49,12 @@ def test_every_at_bat_follows_the_count(season):
 
 
 def test_starters_come_in_order_and_rest_between_starts(season):
-    assert [generate.starter_on(THEIRS, d).name for d in generate.SERIES] == [
-        "가상 선발 1",
-        "가상 선발 2",
-        "가상 선발 3",
-    ]
+    assert [generate.starter_on(THEIRS, d).name for d in generate.SERIES] == [p.name for p in STARTERS[:3]]
     for p in STARTERS:
         days = [d for d, rows in season.items() if any(r["pitcher"] == p.pid for r in rows)]
         assert min(b - a for a, b in zip(days, days[1:], strict=False)) >= timedelta(days=5)
     assert len({p.pid for p in ALL}) == len({p.name for p in ALL}) == len(ALL)
+    assert all(p.name.endswith(" (SIM)") for p in ALL)
 
 
 def test_virtual_workload_is_realistic(season):

@@ -183,8 +183,8 @@ def markdown(r: dict) -> str:
     speeds = [x["avg_mph"] for x in r["games"][2]["starter"]["recent"]]
     found = sum(speeds[: fade[0]]) / fade[0] - sum(speeds[fade[0] :]) / len(speeds[fade[0] :])
     out = [
-        "# 경기 준비 화면의 가상 데이터 확인", "",
-        "`python -m kbo_db.matchup`이 만드는 파일이다. **선수와 경기는 모두 가상이다.** 리그 평균만 실제 MLB 2026 정규시즌에서 가져왔다.",
+        "# 경기 준비 화면의 시뮬레이션 데이터 확인", "",
+        "`python -m kbo_db.matchup`이 만드는 파일이다. **선수와 경기는 모두 시뮬레이션으로 만든 가상이다.** 이름은 지어낸 것이고 `(SIM)`을 붙였다. 리그 평균만 실제 MLB 2026 정규시즌에서 가져왔다.",
         "", "## 적재와 검사", "",
         f"- 만든 투구 {r['written']:,}개, 적재 {r['loaded']:,}행, 격리 {r['quarantined']}행 (경기일 {r['days']}일)",
         f"- 품질 규칙 {r['rules_checked']}개 가운데 걸린 규칙 {r['rules_failed']}개",
@@ -193,7 +193,7 @@ def markdown(r: dict) -> str:
         "| 투수 | 상황 | 투구 수 | 구종 | 정한 값 | 나온 값 |", "|---|---|---:|---|---:|---:|",
         *(f"| {x['name']} | {x['when']} | {x['pitches']:,} | {NAMES[x['pitch_type']]} | {x['set_pct']:.1f}% | {x['found_pct']:.1f}% |" for x in r["recovered"]),
         "", f"- 가장 큰 차이는 {abs(gap['set_pct'] - gap['found_pct']):.1f}%p ({gap['name']}, {gap['when']}, {NAMES[gap['pitch_type']]})",
-        f"- {STARTERS[2].name}은 마지막 {fade[0]}경기의 구속을 {abs(fade[1]) * KMH:.1f}km/h 낮춰 만들었고, 결과에서는 {abs(found) * KMH:.1f}km/h 낮게 나왔다",
+        f"- {STARTERS[2].name}: 마지막 {fade[0]}경기의 구속을 {abs(fade[1]) * KMH:.1f}km/h 낮춰 만들었고, 결과에서는 {abs(found) * KMH:.1f}km/h 낮게 나왔다",
         "", "이 확인은 계산 과정이 맞는지 보는 것이다. 실제 선수나 실제 경기를 설명하지 않는다.", "",
     ]  # fmt: skip
     return "\n".join(out)

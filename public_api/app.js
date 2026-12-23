@@ -45,6 +45,9 @@ function innings(steps, head) {
     ...LANES.map(([lane, names]) => el("tr", {}, el("th", { scope: "row" }, lane), ...days.map((d) => { const n = most(d, names); return el("td", {}, n > 1 ? el("b", {}, String(n)) : n ? "1" : "–"); }))));
 }
 
+// 시뮬레이션 선수의 이름. 뒤에 붙은 (SIM)은 작게 쓴다
+const named = (name) => { const [who, sim] = name.split(" "); return [who, el("span", { class: "sim" }, ` ${sim}`)]; };
+
 // 불펜 투수 한 명: 상태와 이유, 최근 7일 투구 수, 3일 합
 const TONE = { "많이 던짐": "heavy", "확인": "look", "여유": "calm" };
 function arm(r, played, full = true) {
@@ -53,7 +56,7 @@ function arm(r, played, full = true) {
     return el("li", { class: n ? "threw" : played[i] ? "" : "off", style: n ? `--n:${Math.min(1, n / 40)}` : "", "aria-label": `${when} ${n ? `${n}구` : played[i] ? "등판 없음" : "경기 없음"}` }, n ? String(n) : "");
   });
   return el("li", { class: "arm" },
-    el("div", { class: "who" }, el("b", {}, r.name), el("small", {}, HAND[r.throws])),
+    el("div", { class: "who" }, el("b", {}, ...named(r.name)), el("small", {}, HAND[r.throws])),
     el("div", { class: "how" }, el("span", { class: `tag ${TONE[r.status]}` }, r.status), el("small", {}, r.reason || "")),
     el("ol", { class: "week" }, ...days),
     el("p", { class: "sum" }, el("b", {}, String(r.pitches_3d)), "구"),

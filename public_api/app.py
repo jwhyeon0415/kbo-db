@@ -58,7 +58,7 @@ def found(rows: list[dict]) -> list[dict]:
 # 서비스 화면의 제목. 본문은 {이름}.html, 메뉴와 하단은 layout.html에 있다
 TITLES = {
     "index": "덕트릭스 DUGTRIX",
-    "matchup": "경기 준비 (가상 데이터) - 덕트릭스",
+    "matchup": "경기 준비 (시뮬레이션 데이터) - 덕트릭스",
     "ops": "데이터 운영 - 덕트릭스",
     "analysis": "분석 - 덕트릭스",
     "metrics": "지표가 만들어지는 과정 - 덕트릭스",
@@ -247,12 +247,12 @@ def metric_checks() -> list[dict]:
 
 
 Game = Annotated[int, Query(ge=1, le=3, description="3연전 가운데 몇 번째 경기", examples=[1])]
-VIRTUAL = ["경기 준비 (가상 데이터)"]
+VIRTUAL = ["경기 준비 (시뮬레이션 데이터)"]
 
 
 @app.get("/matchup/games", tags=VIRTUAL)
 def matchup_games() -> list[dict]:
-    """가상 3연전과 상대 선발. 선수와 경기는 모두 만든 것이고 실제 선수의 기록이 아니다."""
+    """가상 3연전과 상대 선발. 이름 뒤의 (SIM)은 시뮬레이션 선수라는 표시다. 선수와 경기는 모두 만든 것이고 실제 선수의 기록이 아니다."""
     return query("SELECT * FROM virtual_games ORDER BY game")
 
 

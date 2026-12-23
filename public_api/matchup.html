@@ -1,6 +1,6 @@
 <h1 class="sr">경기 준비</h1>
 <div class="bar">
-  <div class="wrap"><div class="pick" id="games" role="group" aria-label="경기"></div><p><b class="virtual">가상 데이터</b><span>실제 선수·경기 아님</span></p></div>
+  <div class="wrap"><div class="pick" id="games" role="group" aria-label="경기"></div><p><b class="virtual">시뮬레이션 데이터</b><span>SIM: 가상 선수</span></p></div>
 </div>
 <section class="brief" aria-labelledby="starter-title">
   <div class="wrap">
@@ -18,7 +18,7 @@
   <section class="sheet" aria-labelledby="arsenal-title">
     <h2 id="arsenal-title">구종 구성</h2>
     <div class="scroll"><table id="arsenal"></table></div>
-    <p class="fine">헛스윙률: 스윙 가운데 맞지 않은 비율. 구속: MLB 평균 기반, KBO보다 빠른 편. <a href="/about#virtual">가상 데이터 제작 방법</a></p>
+    <p class="fine">헛스윙률: 스윙 가운데 맞지 않은 비율. 구속: MLB 평균 기반, KBO보다 빠른 편. <a href="/about#virtual">시뮬레이션 데이터 제작 방법</a></p>
   </section>
   <section class="sheet" aria-labelledby="recent-title">
     <h2 id="recent-title">최근 5경기</h2>
@@ -89,7 +89,7 @@ const drawStarter = latest(async () => {
   const s = await get(`/matchup/starter?game=${state.game}`);
   return () => {
     starter = s;
-    $("starter-title").textContent = `${s.starter}, ${HAND[s.throws]}`;
+    $("starter-title").replaceChildren(...named(s.starter), `, ${HAND[s.throws]}`);
     $("starter-about").textContent = `이번 시즌 ${s.starts}경기, ${s.pitches.toLocaleString()}구. 경기 전날까지 기록`;
     $("notes").replaceChildren(...s.notes.map((t) => el("li", {}, t)));
     const side = (t, stand) => `${fixed(s.arsenal.find((r) => r.stand === stand && r.pitch_type === t)?.usage_pct ?? 0, 0)}%`;
@@ -119,7 +119,7 @@ const drawPens = latest(async () => {
     $("brief-pens").replaceChildren(...pens.map(([team, { pitchers }]) => el("div", {}, el("h3", {}, `${TEAMS[team]} 불펜`),
       el("dl", {}, ...Object.entries(TONE).flatMap(([status, tone]) => {
         const who = pitchers.filter((r) => r.status === status);
-        return [el("dt", {}, el("span", { class: `tag ${tone}` }, status)), el("dd", {}, el("b", {}, `${who.length}명`), who.length ? el("small", {}, `가상 불펜 ${who.map((r) => r.name.replace("가상 불펜 ", "")).join(", ")}`) : "")];
+        return [el("dt", {}, el("span", { class: `tag ${tone}` }, status)), el("dd", {}, el("b", {}, `${who.length}명`), who.length ? el("small", {}, who.map((r) => r.name.split(" ")[0]).join(", ")) : "")];
       })))), el("a", { class: "link", href: "#pen" }, "투수별로 보기"));
     for (const [team, { played, pitchers }] of pens) $(team).replaceChildren(armHead(), el("ul", { class: "arms" }, ...pitchers.map((r) => arm(r, played))));
     const { rules } = pens[0][1];
