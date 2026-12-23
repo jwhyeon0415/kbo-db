@@ -183,8 +183,8 @@ def markdown(r: dict) -> str:
     speeds = [x["avg_mph"] for x in r["games"][2]["starter"]["recent"]]
     found = sum(speeds[: fade[0]]) / fade[0] - sum(speeds[fade[0] :]) / len(speeds[fade[0] :])
     out = [
-        "# 경기 준비 화면의 시뮬레이션 데이터 확인", "",
-        "`python -m kbo_db.matchup`이 만드는 파일이다. **선수와 경기는 모두 시뮬레이션으로 만든 가상이다.** 이름은 지어낸 것이고 `(SIM)`을 붙였다. 리그 평균만 실제 MLB 2026 정규시즌에서 가져왔다.",
+        "# 경기 준비 화면의 가상 데이터 확인", "",
+        "`python -m kbo_db.matchup`이 만드는 파일이다. **선수와 경기는 모두 시뮬레이션으로 만든 가상이다.** 이름은 지어낸 것이고 `(가상)`을 붙였다. 리그 평균만 실제 MLB 2026 정규시즌에서 가져왔다.",
         "", "## 적재와 검사", "",
         f"- 만든 투구 {r['written']:,}개, 적재 {r['loaded']:,}행, 격리 {r['quarantined']}행 (경기일 {r['days']}일)",
         f"- 품질 규칙 {r['rules_checked']}개 가운데 걸린 규칙 {r['rules_failed']}개",

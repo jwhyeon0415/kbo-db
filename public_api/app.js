@@ -45,8 +45,8 @@ function innings(steps, head) {
     ...LANES.map(([lane, names]) => el("tr", {}, el("th", { scope: "row" }, lane), ...days.map((d) => { const n = most(d, names); return el("td", {}, n > 1 ? el("b", {}, String(n)) : n ? "1" : "–"); }))));
 }
 
-// 시뮬레이션 선수의 이름. 뒤에 붙은 (SIM)은 작게 쓴다
-const named = (name) => { const [who, sim] = name.split(" "); return [who, el("span", { class: "sim" }, ` ${sim}`)]; };
+// 가상 선수의 이름. 뒤에 붙은 (가상)은 작은 라벨로 바꾼다
+const named = (name) => { const [who, mark] = name.split(" "); return [who, el("span", { class: "fake" }, mark.slice(1, -1))]; };
 
 // 불펜 투수 한 명: 상태와 이유, 최근 7일 투구 수, 3일 합
 const TONE = { "많이 던짐": "heavy", "확인": "look", "여유": "calm" };

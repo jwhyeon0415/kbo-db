@@ -54,7 +54,7 @@ def test_starters_come_in_order_and_rest_between_starts(season):
         days = [d for d, rows in season.items() if any(r["pitcher"] == p.pid for r in rows)]
         assert min(b - a for a, b in zip(days, days[1:], strict=False)) >= timedelta(days=5)
     assert len({p.pid for p in ALL}) == len({p.name for p in ALL}) == len(ALL)
-    assert all(p.name.endswith(" (SIM)") for p in ALL)
+    assert all(p.name.endswith(" (가상)") for p in ALL)
 
 
 def test_virtual_workload_is_realistic(season):

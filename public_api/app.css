@@ -58,7 +58,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .go { padding: 8px 18px; border-radius: 4px; background: var(--mark); color: #1b1604; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .go:hover { background: #e4c878; }
 .virtual { padding: 1px 8px; border: 1px solid var(--mark); border-radius: 4px; color: var(--mark); font-size: 14px; white-space: nowrap; }
-.sim { font-size: .62em; font-weight: 400; letter-spacing: 0; color: var(--sub); }
+.fake { display: inline-block; margin: 0 2px 0 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; color: var(--sub); font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
 .tag { display: inline-block; font-size: 14px; white-space: nowrap; }
 .tag.heavy { color: var(--mark); font-weight: 600; }
 .tag.look { color: var(--fg); }

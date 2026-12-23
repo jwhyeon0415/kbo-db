@@ -6,7 +6,7 @@
 <section class="wrap today" aria-label="경기 준비 요약">
   <div class="today-head">
     <div class="pick" id="games" role="group" aria-label="경기"></div>
-    <p><b class="virtual">시뮬레이션 데이터</b><span>SIM: 가상 선수</span></p>
+    <p><b class="virtual">가상 데이터</b><span>실제 선수·경기 아님</span></p>
     <a class="go" href="/matchup" id="open">경기 준비 열기</a>
   </div>
   <div class="today-grid">
@@ -71,7 +71,7 @@ const drawGame = latest(async () => {
     $("starter").replaceChildren(...named(s.starter), `, ${HAND[s.throws]}`);
     $("starter-about").textContent = `이번 시즌 ${s.starts}경기, ${s.pitches.toLocaleString()}구`;
     $("notes").replaceChildren(...s.notes.map((t) => el("li", {}, t)));
-    $("row-matchup").textContent = `${GAMES.length}연전, 불펜 ${ours.pitchers.length + theirs.pitchers.length}명 (SIM)`;
+    $("row-matchup").textContent = `${GAMES.length}연전, 불펜 ${ours.pitchers.length + theirs.pitchers.length}명 (가상)`;
     drawPen();
     drawPitches();
   };

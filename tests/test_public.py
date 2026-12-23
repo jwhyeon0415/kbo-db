@@ -205,16 +205,16 @@ def test_matchup_has_only_virtual_pitchers(client):
             if c[1] in ("name", "starter")
         }
         names = {r[0] for t, c in named if t != "virtual_rules" for r in conn.execute(f"SELECT {c} FROM {t}")}
-    assert names and all(re.fullmatch(r"[가-힣]{3} \(SIM\)", n) for n in names)
+    assert names and all(re.fullmatch(r"[가-힣]{3} \(가상\)", n) for n in names)
     for path in ("/matchup", "/dev/matchup"):
         page = client.get(path).text
         body = page[page.index("<main") :]
         assert (
-            "시뮬레이션 데이터" in body
-            and "SIM" in body
-            and "시뮬레이션 데이터" in page[page.index("<title>") : page.index("</title>")]
+            "가상 데이터" in body
+            and "실제 선수·경기 아님" in body
+            and "가상 데이터" in page[page.index("<title>") : page.index("</title>")]
         )
-    assert "시뮬레이션 데이터" in client.get("/").text
+    assert "가상 데이터" in client.get("/").text
 
 
 def test_matchup_matches_the_report(client):
