@@ -36,6 +36,8 @@ flowchart LR
     SP -->|link_b| BL --> VP[vendor_b.v_paired]
     SP -->|summarize| M[mart.pitch_counts, pitcher_games]
     M -->|report| R[mart.reports]
+    SP --> PA[statcast.v_plate_appearances] -->|metrics| MT[mart.run_expectancy, woba_*, team_woba]
+    MT --> X
     KV --> X[공개 화면의 집계 파일]
     SP -->|export_public| X
 ```"""

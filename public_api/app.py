@@ -12,8 +12,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 HERE = File(__file__).parent
 app = FastAPI(
     title="KBO DB 공개 API",
-    description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 운영 시나리오와 방법 비교 결과, 가상 선수로 만든 경기 준비 자료. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
-    version="0.4.0",
+    description="KBO 팀·시즌 집계(1982~2022), MLB 구종 집계, 세이버메트릭스 지표와 검사 결과, 운영 시나리오와 방법 비교 결과, 가상 선수로 만든 경기 준비 자료. 전체 DB는 로컬 PostgreSQL에서 실행한다.",
+    version="0.5.0",
 )
 
 
@@ -61,6 +61,7 @@ TITLES = {
     "matchup": "경기 준비 (가상 데이터) - 덕트릭스",
     "ops": "데이터 운영 - 덕트릭스",
     "analysis": "분석 - 덕트릭스",
+    "metrics": "지표가 만들어지는 과정 - 덕트릭스",
     "about": "프로젝트 소개 - 덕트릭스",
 }
 
@@ -207,6 +208,44 @@ def counts(season: Season) -> list[dict]:
     return found(query("SELECT * FROM counts WHERE season = ? ORDER BY balls, strikes, kind", season))
 
 
+METRICS = ["지표"]
+
+
+@app.get("/metrics/coverage", tags=METRICS)
+def metric_coverage() -> list[dict]:
+    """KBO 지표를 시즌마다 계산할 수 있는지. 안 되는 시즌은 missing에 없는 기록을 적는다."""
+    return query("SELECT * FROM metric_coverage")
+
+
+@app.get("/metrics/teams", tags=METRICS)
+def team_metrics(season: Annotated[int, Query(ge=1982, le=2022, examples=[2022])]) -> list[dict]:
+    """KBO 팀의 FIP, BABIP, 피타고리안 승률. 입력 기록이 없는 시즌은 null이다. 소속 선수 기록의 합으로 계산했다."""
+    return found(query("SELECT * FROM team_metrics WHERE season = ? ORDER BY regular_rank", season))
+
+
+@app.get("/metrics/run-expectancy", tags=METRICS)
+def run_expectancy(season: Season) -> list[dict]:
+    """MLB 득점 기대값. bases는 1루 1 + 2루 2 + 3루 4이고, runs는 이닝이 끝날 때까지 나는 평균 점수다."""
+    return found(query("SELECT * FROM run_expectancy WHERE season = ? ORDER BY bases, outs", season))
+
+
+@app.get("/metrics/woba", tags=METRICS)
+def woba(season: Season) -> dict:
+    """MLB 타석 결과의 득점 가치와 wOBA 가중치, 원본 값과의 비교. 리그와 팀 단위 값이다."""
+    return found(query("SELECT * FROM woba_seasons WHERE season = ?", season))[0] | {
+        "weights": query("SELECT * FROM woba_weights WHERE season = ? ORDER BY weight", season),
+        "teams": query("SELECT * FROM team_woba WHERE season = ? ORDER BY woba DESC", season),
+    }
+
+
+@app.get("/metrics/checks", tags=METRICS)
+def metric_checks() -> list[dict]:
+    """지표를 만들 때마다 하는 검사. error에 걸리면 지표를 바꾸지 않고, warn은 건수만 남긴다."""
+    return query(
+        "SELECT dataset, rule, severity, checked, failed FROM quality WHERE pipeline = 'metrics' ORDER BY severity, rule"
+    )
+
+
 Game = Annotated[int, Query(ge=1, le=3, description="3연전 가운데 몇 번째 경기", examples=[1])]
 VIRTUAL = ["경기 준비 (가상 데이터)"]
 
@@ -281,7 +320,7 @@ MOVED = {"pipeline": "/dev/pipeline", "viz2022": "/dev/viz2022"}
 
 @app.get("/{page}", include_in_schema=False, response_model=None)
 def page(
-    request: Request, page: Literal["matchup", "ops", "analysis", "about", "pipeline", "viz2022"]
+    request: Request, page: Literal["matchup", "ops", "analysis", "metrics", "about", "pipeline", "viz2022"]
 ) -> HTMLResponse | RedirectResponse:
     if page not in MOVED:
         return screen(page)

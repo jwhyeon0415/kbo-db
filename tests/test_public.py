@@ -14,6 +14,7 @@ from kbo_db.daily.steps import STEPS
 from kbo_db.experiments import EXPERIMENTS, compare
 from kbo_db.experiments_report import NOTES, markdown
 from kbo_db.export_public import EXPORTS, REPORT_TABLES, VIRTUAL_TABLES, export
+from kbo_db.metrics import RULES
 
 DB = ROOT / "public_api" / "public.sqlite"
 spec = importlib.util.spec_from_file_location("public_app", ROOT / "public_api" / "app.py")
@@ -51,7 +52,7 @@ def test_public_endpoints(client):
 
 
 def test_service_pages_share_one_layout(client):
-    for path in ("/", "/matchup", "/ops", "/analysis", "/about"):
+    for path in ("/", "/matchup", "/ops", "/analysis", "/metrics", "/about"):
         page = client.get(path)
         assert page.status_code == 200 and page.text.count('aria-current="page"') == 1
         assert "{{" not in page.text and 'href="/dev"' in page.text
@@ -165,6 +166,34 @@ def test_analysis(client):
         assert side["R"] < 0 < side["L"]
     assert client.get("/analysis/locations", params={"season": 2026, "pitch_type": "ZZ"}).status_code == 404
     assert client.get("/analysis/counts", params={"season": 2020}).status_code == 422
+
+
+def test_metrics_leave_missing_seasons_empty(client):
+    coverage = client.get("/metrics/coverage").json()
+    assert len(coverage) == 3 * 41
+    can = {
+        m: [r["season"] for r in coverage if r["metric"] == m and r["available"]]
+        for m in ("fip", "babip", "pythagorean")
+    }
+    assert can["fip"] == list(range(1982, 2023)) and can["babip"] == can["pythagorean"] == list(range(2002, 2023))
+    assert all((r["missing"] is None) == bool(r["available"]) for r in coverage)
+    old, new = (client.get("/metrics/teams", params={"season": s}).json() for s in (2001, 2022))
+    assert all(r["babip"] is None and r["pythagorean_pct"] is None and r["fip"] for r in old)
+    doosan = next(r for r in new if r["team"] == "두산")
+    assert (doosan["era"], doosan["fip"], doosan["pythagorean_pct"]) == (4.46, 4.42, 0.444)
+    assert client.get("/metrics/teams", params={"season": 2023}).status_code == 422
+
+
+def test_run_values_agree_with_the_source(client):
+    for season in (2024, 2025, 2026):
+        re = client.get("/metrics/run-expectancy", params={"season": season}).json()
+        assert len(re) == 24 and max(re, key=lambda r: r["runs"])["bases"] == 7
+        w = client.get("/metrics/woba", params={"season": season}).json()
+        assert [r["result"] for r in w["weights"]] == ["BB", "HBP", "1B", "2B", "3B", "HR"]
+        assert len(w["teams"]) == 30 and all(abs(t["woba"] - t["source_same_rule"]) <= 0.005 for t in w["teams"])
+    checks = client.get("/metrics/checks").json()
+    assert {(c["dataset"], c["rule"], c["severity"]) for c in checks} == {r[:3] for r in RULES}
+    assert not [c["rule"] for c in checks if c["severity"] == "error" and c["failed"]]
 
 
 def test_matchup_has_only_virtual_pitchers(client):

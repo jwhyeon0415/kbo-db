@@ -26,6 +26,18 @@ EXPORTS = {
     "locations": (SQL_DIR / "queries" / "09_pitch_locations.sql").read_text(),
     "movement": (SQL_DIR / "queries" / "10_pitch_movement.sql").read_text(),
     "counts": (SQL_DIR / "queries" / "11_count_selection.sql").read_text(),
+    "team_metrics": """
+        SELECT season, team, regular_rank, round(era, 2) AS era, round(fip, 2) AS fip, round(fip_constant, 3) AS fip_constant,
+               round(babip, 3) AS babip, runs, runs_allowed, round(win_pct, 3) AS win_pct,
+               round(pythagorean_pct, 3) AS pythagorean_pct
+        FROM kbo.v_team_metrics ORDER BY season, regular_rank""",
+    "metric_coverage": (SQL_DIR / "queries" / "12_metric_coverage.sql").read_text(),
+    "run_expectancy": """
+        SELECT season, bases, outs, plate_appearances, round(runs::numeric / plate_appearances, 3) AS runs
+        FROM mart.run_expectancy ORDER BY season, bases, outs""",
+    "woba_weights": "SELECT * FROM mart.woba_weights ORDER BY season, weight",
+    "woba_seasons": "SELECT * FROM mart.woba_seasons ORDER BY season",
+    "team_woba": "SELECT * FROM mart.team_woba ORDER BY season, woba DESC",
     "quality": """
         SELECT r.pipeline, q.dataset, q.rule, q.severity, q.checked, q.failed
         FROM ops.quality_results q JOIN ops.load_runs r USING (run_id)

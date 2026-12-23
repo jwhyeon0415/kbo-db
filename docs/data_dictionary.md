@@ -14,6 +14,8 @@ flowchart LR
     SP -->|link_b| BL --> VP[vendor_b.v_paired]
     SP -->|summarize| M[mart.pitch_counts, pitcher_games]
     M -->|report| R[mart.reports]
+    SP --> PA[statcast.v_plate_appearances] -->|metrics| MT[mart.run_expectancy, woba_*, team_woba]
+    MT --> X
     KV --> X[공개 화면의 집계 파일]
     SP -->|export_public| X
 ```
@@ -244,6 +246,28 @@ flowchart LR
 | era | numeric |  | 평균자책점 = 자책점 × 27 / 아웃카운트 |
 | whip | numeric |  | 이닝당 출루 허용 = (피안타 + 볼넷) × 3 / 아웃카운트 |
 
+### kbo.v_team_metrics (뷰)
+
+한 행: 한 팀의 한 시즌 지표. 입력이 없는 시즌은 비어 있다. 반올림하지 않은 값  
+출처: kbo.batting, kbo.pitching · 만드는 단계: 조회할 때 계산
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| season | smallint |  | 시즌(연도) |
+| team_id | smallint |  | 팀명 번호 |
+| team | text |  | 그 시즌의 팀명 |
+| franchise_id | smallint |  | 구단 번호. 이름이 바뀌어도 이어진다 |
+| regular_rank | smallint |  | 정규시즌 순위 |
+| outs | bigint |  | 투수들이 잡은 아웃카운트. 이닝 × 3 |
+| era | numeric |  | 평균자책점 |
+| fip | numeric |  | FIP = (13 × 피홈런 + 3 × (볼넷 + 사구) − 2 × 삼진) / 이닝 + 시즌 상수 |
+| fip_constant | numeric |  | 리그 FIP가 리그 평균자책점과 같아지게 하는 시즌별 값 |
+| babip | numeric |  | 타자 BABIP = (안타 − 홈런) / (타수 − 삼진 − 홈런 + 희생플라이). 희생플라이가 없는 2001년까지는 비어 있다 |
+| runs | bigint |  | 득점. 원본에 없는 2001년까지는 비어 있다 |
+| runs_allowed | bigint |  | 실점 |
+| win_pct | numeric |  | 승률 = 승 / (승 + 패). 소속 투수 기록의 합으로 계산 |
+| pythagorean_pct | numeric |  | 득점과 실점으로 계산한 예상 승률. 지수 1.83 |
+
 ### kbo.v_team_seasons (뷰)
 
 한 행: 한 팀의 한 시즌 집계. 소속 선수 기록의 합이라 공식 팀 기록과 조금 다를 수 있다  
@@ -370,6 +394,35 @@ flowchart LR
 |---|---|:-:|---|
 | **mlbam_id** | integer | ✓ | MLB 선수 번호 |
 | name | text |  | 이름(성, 이름). 원본에 투수 이름만 있어 타자로만 나온 선수는 비어 있다 |
+
+### statcast.v_plate_appearances (뷰)
+
+한 행: 타석 하나. 시작할 때, 마지막 공, 다음 타석의 상황  
+출처: statcast.pitches · 만드는 단계: 조회할 때 계산
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| season | integer |  | 시즌(연도) |
+| game_pk | integer |  | MLB 경기 번호 |
+| at_bat_number | smallint |  | 경기 안 타석 순번 |
+| inning | smallint |  | 이닝 |
+| is_top | boolean |  | 초 공격이면 true |
+| pitches | integer |  | 타석의 투구 수 |
+| start_bases | integer |  | 첫 공 때의 주자. 1루 1 + 2루 2 + 3루 4 |
+| start_outs | integer |  | 첫 공 때의 아웃카운트 |
+| start_score | integer |  | 첫 공 때 공격 팀 점수 |
+| last_bases | integer |  | 마지막 공 때의 주자. 1루 1 + 2루 2 + 3루 4 |
+| last_outs | integer |  | 마지막 공 때의 아웃카운트 |
+| last_score | integer |  | 마지막 공 때 공격 팀 점수 |
+| next_at_bat | smallint |  | 같은 경기의 다음 타석 순번. 경기의 마지막 타석이면 비어 있다 |
+| next_score | integer |  | 다음 타석을 시작할 때 이 공격 팀의 점수. 경기의 마지막 타석이면 비어 있다 |
+| next_bases | integer |  | 다음 타석의 주자. 이닝의 공격이 끝났으면 비어 있다 |
+| next_outs | integer |  | 다음 타석의 아웃카운트. 이닝의 공격이 끝났으면 비어 있다 |
+| events | integer |  | 타석 안에 적힌 결과의 수. 주루 아웃으로 이닝이 끝나면 0 |
+| event | text |  | 원본의 타석 결과 |
+| result | text |  | 지표에 쓰는 분류. REACH 실책·야수선택 출루, SAC 희생번트, OTHER 계산에서 제외 |
+| source_value | numeric |  | 원본의 wOBA 값 |
+| source_denom | integer |  | 원본에서 wOBA 분모에 들어가면 1 |
 
 ## vendor_b — 업체 B의 합성 데이터와 연결
 
@@ -506,6 +559,63 @@ flowchart LR
 | opponent | text | ✓ | 다음 상대 팀 약자 |
 | complete | boolean | ✓ | false면 업체 자료가 덜 온 채로 만든 리포트 |
 | payload | jsonb | ✓ | 리포트 내용 |
+
+### mart.run_expectancy
+
+한 행: 한 시즌의 주자·아웃 상황 하나. 1~8회  
+출처: statcast.v_plate_appearances · 만드는 단계: metrics
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| **season** | smallint | ✓ | 시즌(연도) |
+| **bases** | smallint | ✓ | 주자. 1루 1 + 2루 2 + 3루 4 |
+| **outs** | smallint | ✓ | 아웃카운트 |
+| plate_appearances | integer | ✓ | 이 상황에서 시작한 타석 수 |
+| runs | integer | ✓ | 그 타석부터 이닝이 끝날 때까지 난 점수의 합. 득점 기대값은 runs / plate_appearances |
+
+### mart.team_woba
+
+한 행: 한 팀의 한 시즌 타격 wOBA  
+출처: statcast.v_plate_appearances, mart.woba_weights · 만드는 단계: metrics
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| **season** | smallint | ✓ | 시즌(연도) |
+| **team** | text | ✓ | 공격 팀 약자 |
+| plate_appearances | integer | ✓ | wOBA 분모에 들어간 타석 수 |
+| woba | numeric(8,5) | ✓ | 직접 구한 가중치로 계산한 wOBA |
+| source_same_rule | numeric(8,5) |  | 원본 값에서 실책·야수선택 출루의 점수를 뺀 wOBA |
+
+### mart.woba_seasons
+
+한 행: 한 시즌의 리그 wOBA와 계산에 쓴 양  
+출처: statcast.v_plate_appearances, mart.woba_weights · 만드는 단계: metrics
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| **season** | smallint | ✓ | 시즌(연도) |
+| pitches | integer | ✓ | 투구 수 |
+| plate_appearances | integer | ✓ | 타석 수 |
+| used | integer | ✓ | 득점 기대값에 쓴 타석 수. 1~8회 가운데 끝까지 기록된 공격 |
+| out_value | numeric(8,5) | ✓ | 아웃의 평균 득점 가치 |
+| scale | numeric(8,5) | ✓ | 리그 wOBA를 리그 출루율에 맞추는 배율 |
+| woba | numeric(8,5) | ✓ | 리그 wOBA. 정의상 리그 출루율과 같다 |
+| source_woba | numeric(8,5) |  | 원본 값으로 구한 리그 wOBA. 실책·야수선택 출루에도 점수를 준다 |
+| source_same_rule | numeric(8,5) |  | 원본 값에서 실책·야수선택 출루의 점수를 뺀 리그 wOBA |
+
+### mart.woba_weights
+
+한 행: 한 시즌의 타석 결과 하나와 득점 가치  
+출처: statcast.v_plate_appearances, mart.run_expectancy · 만드는 단계: metrics
+
+| 열 | 타입 | 필수 | 뜻 |
+|---|---|:-:|---|
+| **season** | smallint | ✓ | 시즌(연도) |
+| **result** | text | ✓ | 타석 결과. BB는 고의4구 제외 |
+| plate_appearances | integer | ✓ | 시즌 전체에서 나온 횟수 |
+| run_value | numeric(8,5) | ✓ | 득점 가치. 득점 기대값의 변화 + 난 점수의 평균 |
+| weight | numeric(8,5) | ✓ | wOBA 가중치 = (득점 가치 − 아웃의 득점 가치) × scale |
+| source_weight | numeric(8,5) |  | 원본에 적힌 가중치 |
 
 ## ops — 실행·품질·장애 기록
 

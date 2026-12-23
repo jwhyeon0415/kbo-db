@@ -2,7 +2,7 @@
 
 KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 PostgreSQL에 적재하는 데이터 파이프라인. 결과는 공개 화면 **덕트릭스**(DUGTRIX)에서 볼 수 있다.
 
-**[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[데이터 운영](https://kbo-db.vercel.app/ops)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[방법 비교](https://kbo-db.vercel.app/dev/pipeline)** · **[2022년 시각화](https://kbo-db.vercel.app/dev/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
+**[공개 화면](https://kbo-db.vercel.app)** · **[경기 준비](https://kbo-db.vercel.app/matchup)** · **[데이터 운영](https://kbo-db.vercel.app/ops)** · **[분석](https://kbo-db.vercel.app/analysis)** · **[지표](https://kbo-db.vercel.app/metrics)** · **[방법 비교](https://kbo-db.vercel.app/dev/pipeline)** · **[2022년 시각화](https://kbo-db.vercel.app/dev/viz2022)** · **[API 문서](https://kbo-db.vercel.app/docs)**
 
 2022년에 분석용으로 모아 둔 엑셀 파일은 같은 자료가 여러 벌이고 군데군데 틀려 있었다. 이 저장소는 그 파일을 골라내고, 표준화하고, 검사해서 관계형 DB로 옮긴다. 같은 구조로 하루 단위로 쌓이는 투구 추적 데이터도 수집·적재한다.
 
@@ -18,7 +18,7 @@ KBO 시즌 기록(1982~2022)과 MLB Statcast 투구 데이터(2024~2026)를 Post
 | 품질 검사로 찾은 것 | 기본 원본의 오류·누락 16곳을 다른 원본으로 대체 | 구종이 측정되지 않은 투구 7,968개 등을 경고로 기록 |
 
 - 두 파이프라인 모두 같은 입력으로 다시 실행하면 바뀌는 행이 0이다.
-- 리포트: [KBO 품질](reports/kbo_quality.md) · [Statcast 품질](reports/statcast_quality.md) · [2022년 그래프 재계산 비교](reports/viz2022_compare.md) · [인덱스·파티션 비교](reports/bench_real.md) · [합성 데이터 부하 테스트](reports/bench_load.md)
+- 리포트: [지표 계산과 검증](reports/metrics.md) · [KBO 품질](reports/kbo_quality.md) · [Statcast 품질](reports/statcast_quality.md) · [2022년 그래프 재계산 비교](reports/viz2022_compare.md) · [인덱스·파티션 비교](reports/bench_real.md) · [합성 데이터 부하 테스트](reports/bench_load.md)
 
 ### 2022년 분석을 다시 계산하기
 
@@ -45,6 +45,24 @@ flowchart LR
     P --> R[조회 API]
     P --> S[팀 집계만 내보내기] --> T[공개 API]
 ```
+
+## 지표가 만들어지는 과정
+
+적재한 기록으로 세이버메트릭스 지표를 계산하고, 값을 믿을 수 있는지 검사한다. [화면](https://kbo-db.vercel.app/metrics) · [검증 결과](reports/metrics.md)
+
+```mermaid
+flowchart LR
+    K[KBO 타격·투구 기록] --> KM[FIP · BABIP · 피타고리안 승률] --> KC{리그 합계와 대조}
+    P[투구 2,141,219개] --> PA[타석 550,519개] --> RE[득점 기대값] --> RV[타석 결과의 득점 가치] --> W[wOBA 가중치] --> C{원본 값과 대조}
+```
+
+- **계산할 수 없는 시즌은 비워 둔다.** 2001년까지는 원본에 희생플라이와 타자 득점이 없어 BABIP와 피타고리안 승률을 계산하지 않는다. 한 명의 기록만 비어 있어도 합계가 작아지므로 그 팀은 NULL이다.
+- **득점 기대값**은 주자·아웃 24가지 상황에서 이닝이 끝날 때까지 나는 평균 점수다. 원본에는 타석이 끝난 뒤의 상황이 없어 다음 타석에서 가져온다. 끝내기와 승부치기의 영향을 받는 9회 이후는 뺀다.
+- **wOBA 가중치**는 원본 값을 쓰지 않고 구한 뒤 비교했다. 2026년 홈런은 2.001, 원본은 2.00이다. 팀·시즌 90개의 wOBA는 같은 기준의 원본 값과 최대 0.0036 차이다.
+- 원본은 실책과 야수선택 출루에도 점수를 준다. 이 차이를 빼고 비교해야 기준이 같아진다.
+- 규칙 14개 가운데 오류 규칙에 하나라도 걸리면 지표를 바꾸지 않고 이전 값을 남긴다.
+
+KBO에는 투구·타석 단위 기록이 없어 wOBA를 계산하지 않았다. MLB 가중치를 KBO에 쓰지도 않았다.
 
 ## 매일 실행 시나리오
 
@@ -123,7 +141,7 @@ flowchart LR
 | `statcast.pitches` | 투구 하나. 시즌 단위 파티션 |
 | `ops.*` | 적재 이력, 규칙별 결과, 격리한 행, 고른 원본, 날짜·단계별 실행 상태, 장애, 정정 이력 |
 | `vendor_b.*` | 업체 B(합성)의 투구, 선수 대응, 업체 A와의 투구 연결 |
-| `mart.*` | 날짜 단위로 갱신하는 요약, 아침 리포트 |
+| `mart.*` | 날짜 단위로 갱신하는 요약, 아침 리포트, 득점 기대값과 wOBA |
 
 ### 설계 결정
 
@@ -209,7 +227,7 @@ python -m kbo_db.query 07
 uvicorn kbo_db.api:app      # http://127.0.0.1:8000/docs
 ```
 
-세 시즌 전체는 `python -m kbo_db.statcast.collect`로 받는다. 끊기면 같은 명령으로 이어서 받는다.
+세 시즌 전체는 `python -m kbo_db.statcast.collect`로 받는다. 끊기면 같은 명령으로 이어서 받는다. 적재한 뒤 `python -m kbo_db.metrics`로 지표를 만든다.
 
 매일 실행 시나리오는 2026 시즌 원본을 받은 뒤 실행한다. 별도 DB(`kbo_scenario`)를 만들어 쓴다.
 
@@ -233,7 +251,7 @@ KBO 적재(`python -m kbo_db.kbo.load`)는 공개하지 않은 원본이 `data/r
 uvicorn app:app --app-dir public_api
 ```
 
-서비스 화면은 `layout.html`에 본문(`index`, `matchup`, `ops`, `analysis`, `about`)을 넣어 만든다. 먼저 만든 화면은 `dev-*.html`이고 [개발 기록](https://kbo-db.vercel.app/dev)에서 볼 수 있다.
+서비스 화면은 `layout.html`에 본문(`index`, `matchup`, `ops`, `analysis`, `metrics`, `about`)을 넣어 만든다. 먼저 만든 화면은 `dev-*.html`이고 [개발 기록](https://kbo-db.vercel.app/dev)에서 볼 수 있다.
 
 Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 때 이 저장소의 고정된 커밋에서 `public_api`를 받아 해시를 확인한다.
 
@@ -254,10 +272,11 @@ Vercel에는 [`deploy/vercel`](deploy/vercel)의 파일만 올린다. 빌드할 
 | 09 | 구종마다 공이 어디로 들어오나? | 구간 나누기 · 윈도우 함수 |
 | 10 | 구종마다 구속과 움직임은 어떻게 다른가? | 백분위수 |
 | 11 | 볼카운트에 따라 어떤 공을 던지나? | CASE · 윈도우 함수 |
+| 12 | 시즌마다 어떤 지표를 계산할 수 있고, 안 된다면 무엇이 없나? | LATERAL |
 
 ## 테스트
 
-187개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
+198개. PostgreSQL에 임시 DB를 만들어 실제로 적재하고 지운다. 푸시할 때마다 GitHub Actions에서 실행한다.
 
 - **오류 주입**: 잘못된 값을 일부러 넣어 규칙마다 걸리는지, 나머지 행은 적재되는지
 - **멱등성**: 두 번 적재해도 그대로인지, 고친 행과 사라진 행이 반영되는지

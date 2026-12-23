@@ -1,0 +1,138 @@
+<div class="page-head">
+  <div class="wrap">
+    <h1>지표가 만들어지는 과정</h1>
+    <p>원본 기록이 야구 지표가 되기까지의 정리, 계산, 검증. 실제 기록, 팀·리그 단위</p>
+  </div>
+</div>
+<div class="bar">
+  <div class="wrap"><div class="pick" id="views" role="group" aria-label="볼 자료"></div><div class="pick" id="metrics" role="group" aria-label="KBO 지표"></div><div class="pick" id="seasons" role="group" aria-label="MLB 시즌" hidden></div></div>
+</div>
+
+<div class="wrap desk">
+  <section class="sheet rules" aria-labelledby="path-title">
+    <h2 id="path-title">처리 과정</h2>
+    <ol class="path" id="path"></ol>
+  </section>
+</div>
+
+<div class="wrap desk after" id="kbo">
+  <section class="sheet rules" aria-labelledby="cover-title">
+    <h2 id="cover-title">계산 가능 범위</h2>
+    <div id="cover"></div>
+    <p class="fine">채운 칸: 계산 가능. 빗금 칸: 원본에 필요한 기록 없음. 추정값 대신 빈 값 유지</p>
+  </section>
+  <div class="desk-head"><h2 id="result-title">팀 결과</h2><label class="choose">시즌 <select id="year"></select></label></div>
+  <section class="sheet rules" aria-labelledby="result-title">
+    <div class="scroll" id="result"></div>
+    <p class="fine" id="result-note"></p>
+  </section>
+</div>
+
+<div class="wrap desk after" id="mlb" hidden>
+  <section class="sheet" aria-labelledby="re-title">
+    <h2 id="re-title">득점 기대값</h2>
+    <div class="scroll"><table class="shade" id="re"></table></div>
+    <p class="fine">주자·아웃 상황부터 이닝 종료까지 평균 득점. 1~8회 기준</p>
+  </section>
+  <section class="sheet" aria-labelledby="weight-title">
+    <h2 id="weight-title">타석 결과의 가치</h2>
+    <div class="scroll"><table id="weights"></table></div>
+    <p class="fine">득점 가치: 득점 기대값의 변화와 실제 득점의 합. 가중치: 아웃과의 차이를 출루율 크기에 맞춘 값</p>
+  </section>
+  <section class="sheet rules" aria-labelledby="compare-title">
+    <h2 id="compare-title">원본 값과 비교</h2>
+    <dl class="totals" id="compare"></dl>
+    <p class="fine">원본은 실책·야수선택 출루에도 점수 부여. 같은 기준: 원본에서 그 점수를 뺀 값. 가중치 계산에는 원본 값 미사용</p>
+    <details><summary>팀별 값 보기</summary><div class="scroll"><table id="team-woba"></table></div></details>
+  </section>
+</div>
+
+<div class="wrap desk after">
+  <section class="sheet rules" aria-labelledby="check-title">
+    <h2 id="check-title">검사 결과</h2>
+    <div class="scroll"><table class="checks" id="checks"></table></div>
+    <p class="fine">중단: 지표를 갱신하지 않고 이전 값 유지. 기록: 건수를 남기고 진행</p>
+  </section>
+</div>
+
+<script src="/charts.js"></script>
+<script src="/app.js"></script>
+<script>
+const raw = (text) => ["원본", "KBO 기록 엑셀", text];
+const KBO = {
+  fip: { name: "FIP", steps: [raw("투수 기록 1982~2022년. 오류·누락 13곳은 다른 원본으로 대체"), ["정리", "이닝을 아웃카운트로", "6⅓이닝은 아웃 19개. 소수 합산 오차 방지"], ["검사", "투수 기록 확인", "누구 기록인지 모르는 동명이인 행 분리"], ["계산", "시즌별 리그 상수", "(13×피홈런 + 3×(볼넷+사구) − 2×삼진) ÷ 이닝 + 상수"], ["검증", "리그 평균자책점과 대조", "리그 전체 FIP와 평균자책점의 일치 확인"]],
+    note: "FIP: 홈런·볼넷·사구·삼진만으로 본 투수 성적. 평균자책점보다 높으면 수비나 운의 도움 가능성", columns: [["평균자책점", (r) => fixed(r.era, 2)], ["FIP", (r) => fixed(r.fip, 2)], ["차이", (r) => signed(r.fip - r.era, 2)]] },
+  babip: { name: "BABIP", steps: [raw("타자 기록 1982~2022년"), ["정리", "연도별 열 통일", "2001년까지 19열, 2002년부터 28열"], ["검사", "빈 기록 확인", "2001년까지 희생플라이 없음. 0으로 채우지 않음"], ["계산", "인플레이 타구의 안타 비율", "(안타 − 홈런) ÷ (타수 − 삼진 − 홈런 + 희생플라이)"], ["검증", "빈 값 확인", "입력이 없는 시즌은 빈 값, 있는 시즌은 전 팀 계산"]],
+    note: "BABIP: 인플레이 타구가 안타가 된 비율. 타자 기록 기준", columns: [["BABIP", (r) => fixed(r.babip, 3)]] },
+  pythagorean: { name: "피타고리안 승률", steps: [raw("타자·투수 기록 1982~2022년. 투수 원본 13곳 대체"), ["정리", "팀·시즌으로 합산", "득점은 타자 기록, 실점은 투수 기록"], ["검사", "빈 기록 확인", "2001년까지 타자 득점 없음"], ["계산", "두 기록 결합", "득점^1.83 ÷ (득점^1.83 + 실점^1.83)"], ["검증", "리그 합계 대조", "리그 득점과 실점의 일치 확인"]],
+    note: "피타고리안 승률: 득점과 실점으로 본 예상 승률. 시즌 중 이적 선수의 기록은 마지막 팀에 포함돼 공식 기록과 소폭 차이 가능", columns: [["득점", (r) => r.runs], ["실점", (r) => r.runs_allowed], ["예상 승률", (r) => fixed(r.pythagorean_pct, 3)], ["실제 승률", (r) => fixed(r.win_pct, 3)], ["차이", (r) => signed(r.win_pct - r.pythagorean_pct, 3)]] },
+};
+const signed = (v, n) => (v > 0 ? "+" : "") + v.toFixed(n).replace("-", "−");
+const BASES = ["주자 없음", "1루", "2루", "1·2루", "3루", "1·3루", "2·3루", "만루"], RESULTS = { BB: "볼넷", HBP: "몸에 맞는 공", "1B": "1루타", "2B": "2루타", "3B": "3루타", HR: "홈런" };
+const at = { view: "kbo", metric: "fip", season: "2026" };
+const failed = (id) => () => $(id).replaceChildren(sorry);
+const drawPath = (steps) => $("path").replaceChildren(...steps.map(([kind, title, text]) => el("li", {}, el("small", {}, kind), el("b", {}, title), el("p", {}, text))));
+let coverage;
+
+function drawCover() {
+  $("cover").replaceChildren(...Object.entries(KBO).map(([key, m]) => {
+    const rows = coverage.filter((r) => r.metric === key), can = rows.filter((r) => r.available), no = rows.filter((r) => !r.available);
+    const text = `${can[0].season}~${can.at(-1).season}년 가능${no.length ? `, ${no[0].season}~${no.at(-1).season}년 ${no[0].missing} 없음` : ""}`;
+    return el("div", { class: `years${key === at.metric ? " on" : ""}` }, el("b", {}, m.name), el("small", {}, text),
+      el("div", { class: "strip", "aria-hidden": "true" }, ...rows.map((r) => el("i", { class: r.available ? "" : "none", title: `${r.season}년` }))));
+  }), el("div", { class: "years ends", "aria-hidden": "true" }, el("small", {}, "1982"), el("small", {}, "2022")));
+}
+
+const drawResult = latest(async () => {
+  const year = $("year").value, { metric } = at, rows = await get(`/metrics/teams?season=${year}`);
+  return () => {
+    const m = KBO[metric], gap = coverage.find((r) => r.metric === metric && r.season === +year);
+    $("result-title").textContent = `팀별 ${m.name}`;
+    $("result-note").textContent = metric === "fip" ? `${m.note}. ${year}년 리그 상수 ${fixed(rows[0].fip_constant, 2)}` : m.note;
+    if (!gap.available) { $("result").replaceChildren(el("p", { class: "empty" }, `${year}년 계산 불가: 원본에 ${gap.missing} 기록 없음`)); return; }
+    const table = el("table");
+    fill(table, [["순위", (r) => r.regular_rank, "l"], ["팀", (r) => r.team, "l"], ...m.columns], rows);
+    $("result").replaceChildren(table);
+  };
+}, failed("result"));
+
+const drawMlb = latest(async () => {
+  const { season } = at, [re, w] = await Promise.all([get(`/metrics/run-expectancy?season=${season}`), get(`/metrics/woba?season=${season}`)]);
+  return () => {
+    const n = (v) => v.toLocaleString();
+    if (at.view === "mlb") drawPath([["원본", "투구 기록", `${season} 정규시즌 ${n(w.pitches)}구`], ["정리", "타석으로 묶기", `${n(w.plate_appearances)}타석. 타석 뒤의 상황은 다음 타석에서 가져옴`], ["계산", "득점 기대값", `1~8회 ${n(w.used)}타석, 주자·아웃 24가지 상황`], ["계산", "득점 가치와 wOBA", "타석 전후의 기대값 차이를 결과별로 평균"], ["검증", "원본 값과 대조", "가중치 6개, 팀 30개 비교"]]);
+    const most = Math.max(...re.map((r) => r.runs));
+    fill($("re"), [["주자", (b) => BASES[b], "l"], ...["무사", "1사", "2사"].map((t, o) => [t, (b) => fixed(re.find((r) => r.bases === b && r.outs === o).runs, 2)])], [0, 1, 2, 4, 3, 5, 6, 7]);
+    [0, 1, 2, 4, 3, 5, 6, 7].forEach((b, i) => [0, 1, 2].forEach((o) => { $("re").rows[i + 1].cells[o + 1].style.background = `color-mix(in oklab, var(--s1) ${Math.round((re.find((r) => r.bases === b && r.outs === o).runs / most) * 52)}%, var(--bg))`; }));
+    fill($("weights"), [["결과", (r) => RESULTS[r.result], "l"], ["횟수", (r) => n(r.plate_appearances)], ["득점 가치", (r) => fixed(r.run_value, 2)], ["가중치", (r) => fixed(r.weight, 2)], ["원본 가중치", (r) => fixed(r.source_weight, 2)]], w.weights);
+    const far = Math.max(...w.teams.map((t) => Math.abs(t.woba - t.source_same_rule)));
+    $("compare").replaceChildren(...[["직접 계산한 리그 wOBA", fixed(w.woba, 3)], ["원본, 같은 기준", fixed(w.source_same_rule, 3)], ["원본 그대로", fixed(w.source_woba, 3)], ["팀 30개의 가장 큰 차이", fixed(far, 4)]].map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
+    fill($("team-woba"), [["팀", (r) => r.team, "l"], ["타석", (r) => n(r.plate_appearances)], ["직접 계산", (r) => fixed(r.woba, 3)], ["원본, 같은 기준", (r) => fixed(r.source_same_rule, 3)]], w.teams);
+  };
+}, () => { for (const id of ["re", "weights", "compare", "team-woba"]) failed(id)(); });
+
+const drawChecks = latest(async () => {
+  const rows = (await get("/metrics/checks")).filter((r) => r.dataset === `${at.view}_metrics`);
+  return () => fill($("checks"), [["규칙", (r) => r.rule, "l"], ["걸리면", (r) => (r.severity === "error" ? "중단" : "기록"), "l"], ["검사", (r) => r.checked.toLocaleString()], ["걸림", (r) => (r.failed ? el("b", { class: "hit" }, r.failed.toLocaleString()) : "0")]], rows);
+}, failed("checks"));
+
+function show() {
+  const kbo = at.view === "kbo";
+  $("kbo").hidden = $("metrics").hidden = !kbo; $("mlb").hidden = $("seasons").hidden = kbo;
+  if (kbo) drawPath(KBO[at.metric].steps); else { $("path").replaceChildren(); drawMlb(); }
+  drawChecks();
+  const q = new URLSearchParams(kbo ? { metric: at.metric } : { view: "mlb", season: at.season });
+  history.replaceState(null, "", `?${q}`);
+}
+const asked = new URLSearchParams(location.search);
+if (asked.get("view") === "mlb") at.view = "mlb";
+if (Object.hasOwn(KBO, asked.get("metric") ?? "")) at.metric = asked.get("metric");
+if (["2024", "2025", "2026"].includes(asked.get("season"))) at.season = asked.get("season");
+for (let y = 2022; y >= 1982; y--) $("year").add(new Option(y, y));
+$("year").addEventListener("change", drawResult);
+choices($("views"), [["kbo", "KBO 팀 지표"], ["mlb", "MLB 득점 가치"]], at.view, (v) => { at.view = v; show(); });
+choices($("metrics"), Object.entries(KBO).map(([k, m]) => [k, m.name]), at.metric, (v) => { at.metric = v; show(); if (coverage) { drawCover(); drawResult(); } });
+choices($("seasons"), ["2026", "2025", "2024"].map((y) => [y, y]), at.season, (v) => { at.season = v; show(); });
+show();
+get("/metrics/coverage").then((rows) => { coverage = rows; drawCover(); drawResult(); }).catch((e) => { console.error(e); failed("cover")(); failed("result")(); });
+</script>
